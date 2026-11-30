@@ -71,9 +71,11 @@
 `ширина × высота ≤ 2 097 152`. Неверные значения — понятная ошибка в API и код в `VID_ERROR`,
 режим не меняется.
 
-**Смена режима через регистры:** записать `VID_WIDTH`, `VID_HEIGHT`, затем `VID_MODE` — запись
-`VID_MODE` применяет тип и размер на следующем кадре, обе страницы очищаются. Через API:
-`vc.set_mode(vc.MODE_GFX, 640, 480)`; без размеров текущий размер сохраняется.
+**Смена режима через регистры:** записать `VID_WIDTH`, `VID_HEIGHT`, `VID_MODE`. Каждый кадр
+видеокарта сравнивает эти регистры с текущим режимом и, если они отличаются, проверяет и применяет
+новый режим (обе страницы очищаются). Пока значения недопустимы, в `VID_ERROR` лежит код ошибки,
+а на экране остаётся прежний режим. Через API: `vc.set_mode(vc.MODE_GFX, 640, 480)` — функция
+проверяет размер сразу и ждёт, пока видеокарта применит режим; без размеров текущий размер сохраняется.
 
 **Предупреждение о скорости:** при включении режима больше 640×480 (по числу пикселей) в консоль
 Python один раз выводится, например: «Режим 1024×768: 786 432 пикселя. Рисование по одному пикселю
@@ -166,7 +168,12 @@ vc.mem[addr + 3] = vc.DARK_BLUE
      позже — GNU Unifont (BMP, половинная ширина) после проверки лицензии.
 3. Символа нет нигде → `▯`.
 
-Начальное содержимое `FONT16` в первой версии — также растянутые глифы 8×8 сокращённой таблицы.
+Начальное содержимое `FONT16`: буквы и значки — растянутые глифы 8×8, линии псевдографики и блоки
+нарисованы сразу в высоту 16 (чтобы линии оставались тонкими и стыковались).
+
+Исходник шрифта — рисунок `tools/font8x8.txt` (по 8 строк `#`/`.` на символ), генератор
+`python tools/make_font.py` создаёт `src/vcomputer/font8x8.py`. Линии U+2500–U+257F и блоки
+U+2580–U+259F рисует программа (`glyphs.py`) по имени символа в Юникоде.
 
 ## Регистры (`0x00`–`0xFF`)
 
@@ -264,8 +271,13 @@ vc.mem[addr + 3] = vc.DARK_BLUE
 | `0x84–0x87` | Home, End, PageUp, PageDown |
 | `0x88–0x89` | Insert, Delete |
 | `0x90–0x9B` | F1–F12 |
-| `0xA0–0xA5` | Левый/правый Shift, Ctrl, Alt |
-| остальные | Знаки препинания и резерв (таблица в `keyboard.py`) |
+| `0xA0–0xA5` | Левый/правый Shift, Ctrl, Alt (`KEY_LSHIFT`, `KEY_RSHIFT`, `KEY_LCTRL`, `KEY_RCTRL`, `KEY_LALT`, `KEY_RALT`) |
+| `0xB0–0xBA` | `- = [ ] \ ; ' ` , . /` (`KEY_MINUS`, `KEY_EQUALS`, `KEY_LBRACKET`, `KEY_RBRACKET`, `KEY_BACKSLASH`, `KEY_SEMICOLON`, `KEY_QUOTE`, `KEY_BACKQUOTE`, `KEY_COMMA`, `KEY_PERIOD`, `KEY_SLASH`) |
+| `0xBB` | Caps Lock |
+| `0xC0–0xC9` | Цифры дополнительной клавиатуры (`KEY_KP0`…`KEY_KP9`) |
+
+Enter, Backspace, Tab и Esc, кроме события клавиши, кладут в очередь символов `"\n"`, `"\b"`,
+`"\t"` и `"\x1b"` — так `read_line()` и `read_char()` видят их наравне с буквами.
 
 Коды привязаны к физическому расположению клавиш (scancode), поэтому `KEY_W` — одна и та же
 клавиша в любой раскладке.
@@ -293,10 +305,21 @@ if head == tail:  return None            # пусто
 
 ### Служебные сочетания
 
-Работают на `Ctrl+клавиша` и **не** попадают в буферы клавиатуры программы:
-`Ctrl+F1` оверлей (FPS, время кадра, режим, регистры), `Ctrl+F2` монитор памяти, `Ctrl+F9` пауза,
-`Ctrl+F11` полный экран, `Ctrl+F12` скриншот, `Ctrl+G` сетка пикселей, `Ctrl+0` вид по умолчанию,
-`Ctrl+=`/`Ctrl+-` масштаб окна.
+Работают на `Ctrl+клавиша`; ни нажатие, ни отпускание служебной клавиши **не** попадают в буферы
+клавиатуры программы:
+
+| Сочетание | Действие |
+|---|---|
+| `Ctrl+F1` | Оверлей: FPS, время кадра, режим, масштаб, координаты мыши |
+| `Ctrl+F2` | Монитор памяти: 16 строк по 16 байт; листать `Ctrl+↑/↓` (строка), `Ctrl+PageUp/PageDown` (256 байт), `Ctrl+Home` — страница рисования |
+| `Ctrl+F9` | Пауза: счётчики не идут, `vsync()` ждёт |
+| `Ctrl+F11` | Полный экран |
+| `Ctrl+F12` | Скриншот в папку `screenshots/` |
+| `Ctrl+G` | Сетка пикселей (при масштабе от 8) |
+| `Ctrl+0` | Вид по умолчанию |
+| `Ctrl+=` / `Ctrl+-` | Окно на шаг масштаба больше/меньше |
+
+Монитор и оверлей только читают память и не меняют её.
 
 ## Мышь
 
@@ -426,6 +449,7 @@ vc.set_mode(vc.MODE_GFX, 640, 480) # тип и размер; без размер
 vc.mode(); vc.width(); vc.height(); vc.SIZES
 vc.vsync(n=1)                      # дождаться n-го следующего кадра
 vc.flip()                          # поменять страницы на следующем кадре и дождаться его
+                                   # (первый flip только переключает рисование во вторую страницу)
 vc.draw_page(); vc.show_page()     # адреса страниц
 vc.set_color(i, r, g, b); vc.get_color(i) -> (r, g, b)
 vc.set_border(c)
@@ -433,7 +457,7 @@ vc.frames(); vc.millis()
 
 # Текст и консоль (во всех режимах)
 vc.clear()                         # очистить экран текущим фоном
-vc.write("Счёт: 10 ♥\n")           # с курсора, перенос и прокрутка; любой Юникод
+vc.write("Счёт: 10 ♥\n", fg=None, bg=None)  # с курсора, перенос и прокрутка; любой Юникод
 vc.write_at(col, row, "текст", fg=None, bg=None)
 vc.set_cursor(col, row); vc.cursor() -> (col, row)
 vc.text_cursor(on=True)
@@ -465,26 +489,30 @@ vc.read_mouse() -> MouseEvent(kind, buttons, x, y, wheel) | None   # kind: MOVE,
 vc.mouse_cursor(on=True)
 
 # Звук
-vc.tone(ch, freq, ms=0, volume=200, wave=vc.SQUARE)   # SQUARE, TRIANGLE, SAW, SINE, NOISE
+vc.tone(ch, freq, ms=0, volume=200, wave=vc.SQUARE,   # SQUARE, TRIANGLE, SAW, SINE, NOISE
+        slide=0, attack=1, release=3)          # скольжение Гц/кадр, огибающая ×10 мс
 vc.stop(ch); vc.stop_all(); vc.set_volume(v)
-vc.play_pcm(start=0, length=None, rate=11025, loop=False); vc.stop_pcm()
+vc.play_pcm(start=0, length=None, rate=11025, loop=False, volume=255); vc.stop_pcm()
 
 # Диск
 vc.disk.files(); vc.disk.exists(n); vc.disk.delete(n)
 vc.disk.load_text(n); vc.disk.save_text(n, s)
 vc.disk.load_bytes(n); vc.disk.save_bytes(n, b)
-vc.disk.load_wav(n, offset=0) -> int   # в PCM_BUF, возвращает число сэмплов
+vc.disk.load_wav(n, offset=0) -> int   # в PCM_BUF, возвращает число сэмплов; частота -> PCM_RATE
+# ошибки диска — исключение vc.disk.DiskError с понятным сообщением
 
 # Уровень 2 — модули gfx и sfx (исходник — учебный материал)
 vc.gfx.clear(c); vc.gfx.pixel(x, y, c); vc.gfx.get_pixel(x, y)
 vc.gfx.hline(x, y, w, c); vc.gfx.vline(x, y, h, c); vc.gfx.line(x0, y0, x1, y1, c)
-vc.gfx.rect(x, y, w, h, c); vc.gfx.fill_rect(x, y, w, h, c); vc.gfx.circle(x, y, r, c)
+vc.gfx.rect(x, y, w, h, c); vc.gfx.fill_rect(x, y, w, h, c); vc.gfx.circle(x, y, r, c, fill=False)
 vc.gfx.sprite(x, y, rows, colors, transparent=".")   # rows = ["..##..", ".####."], colors = {"#": vc.RED}
-vc.gfx.text(x, y, "Счёт: 10", c)
+vc.gfx.text(x, y, "Счёт: 10", c, bg=None, font=8)    # bg=None — прозрачный фон
 
+vc.sfx.freq("A4") -> 440                                  # также "C#5", "Eb3", "Ля4"
 vc.sfx.note(ch, "C4", ms=250, wave=vc.SQUARE)
 vc.sfx.melody(ch, "C4:4 E4:4 G4:2 -:4 C5:1", tempo=120)   # играет в фоне, программа не ждёт
-vc.sfx.coin(); vc.sfx.jump(); vc.sfx.hit(); vc.sfx.explosion()
+vc.sfx.stop_melody(ch)
+vc.sfx.coin(); vc.sfx.jump(); vc.sfx.hit(); vc.sfx.explosion(); vc.sfx.laser()   # канал 3
 ```
 
 Функции `gfx` работают в графических режимах и рисуют в страницу `VID_DRAW` (если двойная
