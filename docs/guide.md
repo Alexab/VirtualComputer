@@ -1,13 +1,236 @@
-# Virtual Computer (vcomputer) — архитектура виртуального компьютера
+# Virtual Computer — руководство программиста
 
-Документ фиксирует «железо» виртуального компьютера: карту памяти, видеорежимы, регистры, форматы данных
-и API. Общий план и команды `vcomputer` — в [plan.md](plan.md), этапы работ и обоснование решений —
-в [implementation.md](implementation.md).
+Всё, что нужно, чтобы писать программы для виртуального компьютера: как устроена программа, функции
+`vc.*`, настройки, а дальше — «железо»: карта памяти, видеорежимы, регистры, форматы данных и устройства.
+Установка и первый запуск — в [README](../README.md), устройство самого пакета — в
+[implementation.md](implementation.md).
 
-Пакет `vcomputer`, в программе — `import vcomputer as vc`, команда `vcomputer`, настройки — `vcomputer.toml`.
-Все имена API — английские, в стиле PEP 8. Python 3.10+, лицензия MIT.
+Все многобайтовые значения в памяти хранятся в **little-endian** (младший байт по меньшему адресу).
 
-Все многобайтовые значения хранятся в **little-endian** (младший байт по меньшему адресу).
+## Как устроена программа
+
+Программа — обычный файл Python. Компьютер подключается одной строкой:
+
+```python
+import vcomputer as vc      # vc — короткое имя для vcomputer
+```
+
+- **Включение.** Сам `import` окно не открывает: компьютер включается при первом обращении к `vc`
+  (к любой функции или к `vc.mem`) с настройками из `vcomputer.toml`. Чтобы задать режим в коде,
+  можно вызвать `vc.start(mode="gfx", width=640, height=480)` до остальных функций — это необязательно.
+- **Запуск.** `vcomputer run программа.py` или просто `python программа.py`, а также из IDLE, VS Code,
+  PyCharm — поведение одинаковое.
+- **Конец программы.** Когда программа закончилась, окно остаётся открытым с последним кадром
+  («программа завершена» в заголовке), пока его не закроют. Если закрыть окно раньше, следующий вызов
+  `vc.*` завершит программу. `vc.running()` — проверить, открыто ли окно, `vc.wait()` — ждать закрытия.
+- **Другие пакеты.** Программа — обычный Python: `random`, `math`, `time`, `numpy` и любые другие пакеты
+  работают как всегда. Имена `vc.*` не подставляются в программу сами, `from vcomputer import *`
+  ничего не импортирует — пишите `vc.имя`. Не открывайте только в той же программе своё окно `pygame`:
+  окно у процесса одно.
+- **`print()`** пишет, как обычно, в консоль Python (окно терминала), а не на экран компьютера.
+  Для экрана — `vc.write()`.
+
+Что умеет компьютер:
+
+- **Текст** (по умолчанию): экран 320×240, 40×30 символов, любой Юникод и псевдографика `┌─┐ ═ █ ░`,
+  256 цветов. `vc.write`, `vc.write_at`, `vc.read_line`, `vc.set_text_color`.
+- **Графика**: `vc.set_mode(vc.MODE_GFX)` — 320×240, или любое разрешение до 1920×1080:
+  `vc.set_mode(vc.MODE_GFX, 640, 480)`. Точки — `vc.poke`, фигуры и спрайты — `vc.gfx`.
+- **Анимация**: `vc.vsync()` ждёт следующий кадр (60 в секунду), `vc.flip()` — двойная буферизация.
+- **Ввод**: `vc.key_down(vc.KEY_LEFT)`, `vc.read_key()`, `vc.mouse_pos()`, `vc.mouse_down()`.
+- **Звук**: `vc.tone(...)`, ноты и мелодии `vc.sfx.melody(0, "C4:4 E4:4 G4:2")`, эффекты `vc.sfx.coin()`.
+- **Диск**: `vc.disk.save_text("рекорды.txt", ...)` — файлы в папке `disk/` компьютера.
+- **Память**: всё перечисленное — это числа в памяти. `vc.mem` — сама память, `vc.poke`/`vc.peek` —
+  то же с понятными сообщениями об ошибках. Через память можно делать всё, что делают функции.
+
+Функции делятся на три уровня: **память** (`mem`, `poke`, `peek`…), **устройства** (`vsync`, `write`,
+`read_key`, `tone`, `disk.*`…) — тонкие обёртки над регистрами, и **библиотеки** `vc.gfx` и `vc.sfx`,
+написанные на Python поверх памяти; их исходник можно читать как учебный материал.
+
+## API для программ
+
+Все функции и константы — через `vc.`. Ошибки в аргументах (адрес вне памяти, цвет больше 255,
+неверный размер экрана) вызывают исключение с понятным сообщением на русском.
+
+```python
+import vcomputer as vc
+
+# Компьютер
+vc.start(mode=None, width=None, height=None, scale=None, disk=None, threaded=None)  # необязательно
+vc.running() -> bool               # False, если окно закрыто
+vc.wait()                          # ждать закрытия окна
+
+# Уровень 0 — память (прямой доступ разрешён)
+vc.mem                             # bytearray 5 МиБ: vc.mem[addr] = 5, vc.mem[a:b] = bytes(...)
+vc.poke(addr, value)               # то же, что mem[addr] = value, но с понятной ошибкой на русском
+vc.peek(addr) -> int
+vc.poke16(addr, v); vc.peek16(addr)
+vc.poke32(addr, v); vc.peek32(addr)
+vc.fill(addr, count, value)
+vc.copy(src, dst, count)
+
+# Уровень 1 — экран
+vc.set_mode(vc.MODE_GFX, 640, 480) # тип и размер; без размера — текущий
+vc.mode(); vc.width(); vc.height(); vc.SIZES
+vc.vsync(n=1)                      # дождаться n-го следующего кадра
+vc.flip()                          # поменять страницы на следующем кадре и дождаться его
+                                   # (первый flip только переключает рисование во вторую страницу)
+vc.draw_page(); vc.show_page()     # адреса страниц
+vc.set_color(i, r, g, b); vc.get_color(i) -> (r, g, b)
+vc.set_border(c)
+vc.frames(); vc.millis()
+
+# Текст и консоль (во всех режимах)
+vc.clear()                         # очистить экран текущим фоном
+vc.write("Счёт: 10 ♥\n", fg=None, bg=None)  # с курсора, перенос и прокрутка; любой Юникод
+vc.write_at(col, row, "текст", fg=None, bg=None)
+vc.set_cursor(col, row); vc.cursor() -> (col, row)
+vc.text_cursor(on=True)
+vc.set_text_color(fg, bg=None)     # 0–255
+vc.set_font(8)                     # 8 или 16
+vc.cols(); vc.rows()
+vc.put_char(col, row, ch, fg=None, bg=None)
+vc.char_at(col, row) -> str
+vc.scroll(n=1)
+
+# Сокращённая таблица символов
+vc.CHARSET                         # кортеж из 256 символов
+vc.to_code("Ж") -> int | None; vc.to_char(0x86) -> str
+vc.encode("Привет") -> bytes; vc.decode(b) -> str
+
+# Клавиатура
+vc.key_down(vc.KEY_LEFT) -> bool
+vc.read_key() -> (code, pressed) | None
+vc.read_char() -> str | None
+vc.read_line(prompt="") -> str     # ввод строки с эхом на экране
+
+# Мышь
+vc.mouse_x(); vc.mouse_y(); vc.mouse_pos() -> (x, y)
+vc.mouse_cell() -> (col, row)
+vc.mouse_inside()
+vc.mouse_down(vc.BTN_LEFT) -> bool # BTN_LEFT, BTN_RIGHT, BTN_MIDDLE
+vc.mouse_wheel() -> int            # прочитать и обнулить накопленную прокрутку
+vc.read_mouse() -> MouseEvent(kind, buttons, x, y, wheel) | None   # kind: MOVE, DOWN, UP, WHEEL
+vc.mouse_cursor(on=True)
+
+# Звук
+vc.tone(ch, freq, ms=0, volume=200, wave=vc.SQUARE,   # SQUARE, TRIANGLE, SAW, SINE, NOISE
+        slide=0, attack=1, release=3)          # скольжение Гц/кадр, огибающая ×10 мс
+vc.stop(ch); vc.stop_all(); vc.set_volume(v)
+vc.play_pcm(start=0, length=None, rate=11025, loop=False, volume=255); vc.stop_pcm()
+
+# Диск
+vc.disk.files(); vc.disk.exists(n); vc.disk.delete(n)
+vc.disk.load_text(n); vc.disk.save_text(n, s)
+vc.disk.load_bytes(n); vc.disk.save_bytes(n, b)
+vc.disk.load_wav(n, offset=0) -> int   # в PCM_BUF, возвращает число сэмплов; частота -> PCM_RATE
+# ошибки диска — исключение vc.disk.DiskError с понятным сообщением
+
+# Уровень 2 — модули gfx и sfx (исходник — учебный материал)
+vc.gfx.clear(c); vc.gfx.pixel(x, y, c); vc.gfx.get_pixel(x, y)
+vc.gfx.hline(x, y, w, c); vc.gfx.vline(x, y, h, c); vc.gfx.line(x0, y0, x1, y1, c)
+vc.gfx.rect(x, y, w, h, c); vc.gfx.fill_rect(x, y, w, h, c); vc.gfx.circle(x, y, r, c, fill=False)
+vc.gfx.sprite(x, y, rows, colors, transparent=".")   # rows = ["..##..", ".####."], colors = {"#": vc.RED}
+vc.gfx.text(x, y, "Счёт: 10", c, bg=None, font=8)    # bg=None — прозрачный фон
+
+vc.sfx.freq("A4") -> 440                                  # также "C#5", "Eb3", "Ля4"
+vc.sfx.note(ch, "C4", ms=250, wave=vc.SQUARE)
+vc.sfx.melody(ch, "C4:4 E4:4 G4:2 -:4 C5:1", tempo=120)   # играет в фоне, программа не ждёт
+vc.sfx.stop_melody(ch)
+vc.sfx.coin(); vc.sfx.jump(); vc.sfx.hit(); vc.sfx.explosion(); vc.sfx.laser()   # канал 3
+```
+
+Функции `gfx` работают в графических режимах и рисуют в страницу `VID_DRAW` (если двойная
+буферизация не используется, она же показывается); координаты за пределами экрана **отсекаются**
+без ошибки. Стандартный `print()` не перехватывается и пишет в консоль Python.
+
+### Пример: первый символ (урок 1)
+
+```python
+import vcomputer as vc
+
+vc.poke16(vc.VIDEO0, ord("A"))      # буква A в левом верхнем углу
+vc.poke(vc.VIDEO0 + 2, vc.RED)      # красным цветом
+```
+
+### Пример: рамка псевдографикой и консоль
+
+```python
+import vcomputer as vc
+
+vc.write("┌" + "─" * 10 + "┐\n")
+vc.write("│  Привет! │\n")
+vc.write("└" + "─" * 10 + "┘\n")
+name = vc.read_line("Как тебя зовут? ")
+vc.set_text_color(vc.YELLOW)
+vc.write(f"Здравствуй, {name}!\n")
+```
+
+### Пример: мяч с двойной буферизацией и звуком
+
+```python
+import vcomputer as vc
+
+vc.set_mode(vc.MODE_GFX)            # 320×240, палитра
+x, y, dx, dy = 10, 10, 1, 1
+while vc.running():
+    vc.gfx.clear(vc.BLACK)
+    vc.gfx.fill_rect(x, y, 4, 4, vc.YELLOW)
+    if vc.key_down(vc.KEY_ESC):
+        break
+    x += dx; y += dy
+    if x <= 0 or x >= vc.width() - 4:
+        dx = -dx; vc.tone(0, 440, 40)
+    if y <= 0 or y >= vc.height() - 4:
+        dy = -dy; vc.tone(0, 330, 40)
+    vc.flip()
+```
+
+### Пример: рисовалка мышью
+
+```python
+import vcomputer as vc
+
+vc.set_mode(vc.MODE_GFX)
+while vc.running():
+    if vc.mouse_down(vc.BTN_LEFT):
+        vc.mem[vc.VIDEO0 + vc.mouse_y() * vc.width() + vc.mouse_x()] = vc.WHITE   # прямой доступ
+    vc.vsync()
+```
+
+## Настройки `vcomputer.toml`
+
+Каждый компьютер — папка, созданная `vcomputer init`: в ней `vcomputer.toml`, диск `disk/` и программы.
+`vcomputer run` и `vc` ищут `vcomputer.toml` в текущей папке и выше; если не нашли — берут значения
+по умолчанию (как ниже). Параметры командной строки `vcomputer run` (`--mode`, `--size`, `--scale`,
+`--fullscreen`, `--no-sound`, `--exit`) важнее файла.
+
+```toml
+[computer]
+name = "Мой компьютер"   # заголовок окна
+mode = "text"       # text | gfx | rgb
+width = 320         # стандартные: 160x120, 320x200, 320x240, 640x480, 800x600, 1024x768, 1280x720, 1280x1024, 1920x1080
+height = 240
+font = "auto"       # высота шрифта текста: auto (8 до 320x240, 16 выше), 8 или 16
+scale = "auto"      # масштаб окна: auto (под экран) или 1–32
+fullscreen = false
+warn_slow = true    # предупреждать о скорости выше 640x480
+fps = 60
+threaded = true     # false — окно обновляется только внутри vsync()/wait()
+
+[disk]
+root = "disk"       # папка диска (относительно папки компьютера)
+max_file_kib = 1024
+max_total_kib = 16384
+max_files = 256
+
+[sound]
+enabled = true
+volume = 200        # общая громкость 0–255
+
+[run]
+main = "main.py"    # что запускать по vcomputer run без аргументов
+```
 
 ## Карта памяти
 
@@ -160,13 +383,10 @@ vc.mem[addr + 3] = vc.DARK_BLUE
 
 1. Символ есть в `CHARSET` → глиф из `FONT8`/`FONT16` **в памяти** (букву можно перерисовать `poke`-ами).
    Видеокарта читает шрифт из памяти каждый кадр.
-2. Иначе → встроенный шрифт пакета (не в памяти компьютера):
-   - 8×8: ~1000 символов — латиница с диакритикой, греческий, кириллица `U+0400–04FF`, линии и блоки
-     `U+2500–259F`, стрелки, геометрические фигуры, математика. Основа — public domain `font8x8`,
-     недостающее нарисовано в `tools/font8x8.txt`;
-   - 8×16 в первой версии — тот же набор 8×8, растянутый по высоте вдвое (каждая строка повторяется);
-     позже — GNU Unifont (BMP, половинная ширина) после проверки лицензии.
-3. Символа нет нигде → `▯`.
+2. Иначе → встроенный шрифт пакета (не в памяти компьютера): все линии псевдографики `U+2500–257F`
+   и блоки `U+2580–259F`, а также `�` (`U+FFFD`). Для высоты 16 линии и блоки рисуются сразу в 16 строк.
+3. Символа нет нигде → `▯`. Сейчас так выводятся, например, латиница с диакритикой, греческие буквы,
+   редкая кириллица (кроме `Ё`/`ё`) и иероглифы.
 
 Начальное содержимое `FONT16`: буквы и значки — растянутые глифы 8×8, линии псевдографики и блоки
 нарисованы сразу в высоту 16 (чтобы линии оставались тонкими и стыковались).
@@ -374,7 +594,7 @@ if head == tail:  return None            # пусто
 `pygame.mixer` в режиме 22 050 Гц, 16 бит, моно. Раз в кадр поток устройств синтезирует блок
 (~368 сэмплов): фазовые аккумуляторы и таблицы волн по 256 значений, огибающая, скольжение,
 PCM с пересчётом частоты; каналы суммируются с ограничением амплитуды и ставятся в очередь
-`mixer.Channel`. Задержка ~2–3 кадра (~50 мс) — для начала принимаем, замер на этапе звука.
+`mixer.Channel`. Звук запаздывает на 2–3 кадра (~50 мс).
 Без звукового устройства синтез пропускается, но длительности и `PCM_POS` отсчитываются так же —
 поведение программы не меняется.
 
@@ -419,156 +639,3 @@ PCM с пересчётом частоты; каналы суммируются 
 Итоговый путь обязан лежать внутри корня (`Path.resolve()` + `is_relative_to`).
 Лимиты по умолчанию (настраиваются в `vcomputer.toml`): файл ≤ 1 МиБ, всего ≤ 16 МиБ, ≤ 256 файлов.
 Песочница ограничивает только `vc.disk`; обычный `open()` в Python она не ограничивает.
-
-## API для программ
-
-Штатно программа начинается с `import vcomputer as vc` — одинаково при `vcomputer run main.py`,
-`python main.py` и в IDLE. Компьютер включается сам при первом обращении к API или к `vc.mem`;
-`import` сам по себе окно не открывает. Имена в программу не подставляются, `from vcomputer import *`
-не поддерживается (`__all__ = []`), на другие пакеты ограничений нет.
-
-```python
-import vcomputer as vc
-
-# Компьютер
-vc.start(mode=None, width=None, height=None, scale=None, disk=None, threaded=None)  # необязательно
-vc.running() -> bool               # False, если окно закрыто
-vc.wait()                          # ждать закрытия окна
-
-# Уровень 0 — память (прямой доступ разрешён)
-vc.mem                             # bytearray 5 МиБ: vc.mem[addr] = 5, vc.mem[a:b] = bytes(...)
-vc.poke(addr, value)               # то же, что mem[addr] = value, но с понятной ошибкой на русском
-vc.peek(addr) -> int
-vc.poke16(addr, v); vc.peek16(addr)
-vc.poke32(addr, v); vc.peek32(addr)
-vc.fill(addr, count, value)
-vc.copy(src, dst, count)
-
-# Уровень 1 — экран
-vc.set_mode(vc.MODE_GFX, 640, 480) # тип и размер; без размера — текущий
-vc.mode(); vc.width(); vc.height(); vc.SIZES
-vc.vsync(n=1)                      # дождаться n-го следующего кадра
-vc.flip()                          # поменять страницы на следующем кадре и дождаться его
-                                   # (первый flip только переключает рисование во вторую страницу)
-vc.draw_page(); vc.show_page()     # адреса страниц
-vc.set_color(i, r, g, b); vc.get_color(i) -> (r, g, b)
-vc.set_border(c)
-vc.frames(); vc.millis()
-
-# Текст и консоль (во всех режимах)
-vc.clear()                         # очистить экран текущим фоном
-vc.write("Счёт: 10 ♥\n", fg=None, bg=None)  # с курсора, перенос и прокрутка; любой Юникод
-vc.write_at(col, row, "текст", fg=None, bg=None)
-vc.set_cursor(col, row); vc.cursor() -> (col, row)
-vc.text_cursor(on=True)
-vc.set_text_color(fg, bg=None)     # 0–255
-vc.set_font(8)                     # 8 или 16
-vc.cols(); vc.rows()
-vc.put_char(col, row, ch, fg=None, bg=None)
-vc.char_at(col, row) -> str
-vc.scroll(n=1)
-
-# Сокращённая таблица символов
-vc.CHARSET                         # кортеж из 256 символов
-vc.to_code("Ж") -> int | None; vc.to_char(0x86) -> str
-vc.encode("Привет") -> bytes; vc.decode(b) -> str
-
-# Клавиатура
-vc.key_down(vc.KEY_LEFT) -> bool
-vc.read_key() -> (code, pressed) | None
-vc.read_char() -> str | None
-vc.read_line(prompt="") -> str     # ввод строки с эхом на экране
-
-# Мышь
-vc.mouse_x(); vc.mouse_y(); vc.mouse_pos() -> (x, y)
-vc.mouse_cell() -> (col, row)
-vc.mouse_inside()
-vc.mouse_down(vc.BTN_LEFT) -> bool # BTN_LEFT, BTN_RIGHT, BTN_MIDDLE
-vc.mouse_wheel() -> int            # прочитать и обнулить накопленную прокрутку
-vc.read_mouse() -> MouseEvent(kind, buttons, x, y, wheel) | None   # kind: MOVE, DOWN, UP, WHEEL
-vc.mouse_cursor(on=True)
-
-# Звук
-vc.tone(ch, freq, ms=0, volume=200, wave=vc.SQUARE,   # SQUARE, TRIANGLE, SAW, SINE, NOISE
-        slide=0, attack=1, release=3)          # скольжение Гц/кадр, огибающая ×10 мс
-vc.stop(ch); vc.stop_all(); vc.set_volume(v)
-vc.play_pcm(start=0, length=None, rate=11025, loop=False, volume=255); vc.stop_pcm()
-
-# Диск
-vc.disk.files(); vc.disk.exists(n); vc.disk.delete(n)
-vc.disk.load_text(n); vc.disk.save_text(n, s)
-vc.disk.load_bytes(n); vc.disk.save_bytes(n, b)
-vc.disk.load_wav(n, offset=0) -> int   # в PCM_BUF, возвращает число сэмплов; частота -> PCM_RATE
-# ошибки диска — исключение vc.disk.DiskError с понятным сообщением
-
-# Уровень 2 — модули gfx и sfx (исходник — учебный материал)
-vc.gfx.clear(c); vc.gfx.pixel(x, y, c); vc.gfx.get_pixel(x, y)
-vc.gfx.hline(x, y, w, c); vc.gfx.vline(x, y, h, c); vc.gfx.line(x0, y0, x1, y1, c)
-vc.gfx.rect(x, y, w, h, c); vc.gfx.fill_rect(x, y, w, h, c); vc.gfx.circle(x, y, r, c, fill=False)
-vc.gfx.sprite(x, y, rows, colors, transparent=".")   # rows = ["..##..", ".####."], colors = {"#": vc.RED}
-vc.gfx.text(x, y, "Счёт: 10", c, bg=None, font=8)    # bg=None — прозрачный фон
-
-vc.sfx.freq("A4") -> 440                                  # также "C#5", "Eb3", "Ля4"
-vc.sfx.note(ch, "C4", ms=250, wave=vc.SQUARE)
-vc.sfx.melody(ch, "C4:4 E4:4 G4:2 -:4 C5:1", tempo=120)   # играет в фоне, программа не ждёт
-vc.sfx.stop_melody(ch)
-vc.sfx.coin(); vc.sfx.jump(); vc.sfx.hit(); vc.sfx.explosion(); vc.sfx.laser()   # канал 3
-```
-
-Функции `gfx` работают в графических режимах и рисуют в страницу `VID_DRAW` (если двойная
-буферизация не используется, она же показывается); координаты за пределами экрана **отсекаются**
-без ошибки. Стандартный `print()` не перехватывается и пишет в консоль Python.
-
-### Пример: первый символ (урок 1)
-
-```python
-import vcomputer as vc
-
-vc.poke16(vc.VIDEO0, ord("A"))      # буква A в левом верхнем углу
-vc.poke(vc.VIDEO0 + 2, vc.RED)      # красным цветом
-```
-
-### Пример: рамка псевдографикой и консоль
-
-```python
-import vcomputer as vc
-
-vc.write("┌" + "─" * 10 + "┐\n")
-vc.write("│  Привет! │\n")
-vc.write("└" + "─" * 10 + "┘\n")
-name = vc.read_line("Как тебя зовут? ")
-vc.set_text_color(vc.YELLOW)
-vc.write(f"Здравствуй, {name}!\n")
-```
-
-### Пример: мяч с двойной буферизацией и звуком
-
-```python
-import vcomputer as vc
-
-vc.set_mode(vc.MODE_GFX)            # 320×240, палитра
-x, y, dx, dy = 10, 10, 1, 1
-while vc.running():
-    vc.gfx.clear(vc.BLACK)
-    vc.gfx.fill_rect(x, y, 4, 4, vc.YELLOW)
-    if vc.key_down(vc.KEY_ESC):
-        break
-    x += dx; y += dy
-    if x <= 0 or x >= vc.width() - 4:
-        dx = -dx; vc.tone(0, 440, 40)
-    if y <= 0 or y >= vc.height() - 4:
-        dy = -dy; vc.tone(0, 330, 40)
-    vc.flip()
-```
-
-### Пример: рисовалка мышью
-
-```python
-import vcomputer as vc
-
-vc.set_mode(vc.MODE_GFX)
-while vc.running():
-    if vc.mouse_down(vc.BTN_LEFT):
-        vc.mem[vc.VIDEO0 + vc.mouse_y() * vc.width() + vc.mouse_x()] = vc.WHITE   # прямой доступ
-    vc.vsync()
-```
