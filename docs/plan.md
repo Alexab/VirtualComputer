@@ -8,6 +8,10 @@
 **Имена:** пакет на PyPI — `VirtualGame`, импорт — `import virtualgame`, команда — `vgame`
 (обоснование в разделе 9).
 
+**Принятые решения:** лицензия **MIT**; минимальная версия **Python 3.10** (для 3.10 зависимость `tomli`,
+в 3.11+ встроенный `tomllib`); публикация на PyPI **отложена** — пока пакет ставится локально
+(`pip install .` / из wheel). Реализацию по плану ведёт автор проекта.
+
 ---
 
 ## 1. Цель и аудитория
@@ -63,7 +67,7 @@
 
 ## 3. Выбор технологий
 
-**Рекомендуется: Python 3.10+ и [pygame-ce](https://pyga.me/)** (`pygame-ce>=2.4`).
+**Выбрано: Python 3.10+ (минимум — 3.10) и [pygame-ce](https://pyga.me/)** (`pygame-ce>=2.4`).
 
 Почему:
 - Готовые колёса под Windows для Python 3.10–3.13, ставится без компилятора.
@@ -288,7 +292,7 @@ PyPI сравнивает имена без учёта регистра и сч�
 
 | Что | Имя | Почему |
 |---|---|---|
-| Пакет на PyPI | `VirtualGame` (`pip install VirtualGame`) | Свободно |
+| Пакет на PyPI | `VirtualGame` (`pip install VirtualGame` — после публикации, она отложена) | Свободно |
 | Импорт | `virtualgame` | Совпадает с именем пакета; `vgame` нельзя — модуль с таким именем уже ставит чужой пакет, при установке обоих они перезапишут друг друга |
 | Команда | `vgame` | Короткая; чужой пакет `vgame` консольную команду не создаёт, конфликта нет |
 
@@ -298,15 +302,25 @@ PyPI сравнивает имена без учёта регистра и сч�
 
 ```toml
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]   # поддержка license = "MIT" (PEP 639)
 build-backend = "hatchling.build"
 
 [project]
 name = "VirtualGame"
 version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Александр Бахшиев", email = "palexab@gmail.com" }]
 description = "Учебный виртуальный компьютер: видеопамять, клавиатура, мышь, звук и диск для первых игр на Python"
 readme = "README.md"
 requires-python = ">=3.10"
+classifiers = [
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Education",
+]
 dependencies = [
   "pygame-ce>=2.4",
   "tomli>=2.0; python_version < '3.11'",
@@ -388,6 +402,7 @@ main = "main.py"    # что запускать по vgame run без аргум
 ```
 SimpleGame/
   README.md
+  LICENSE                 # MIT
   pyproject.toml          # пакет VirtualGame, команда vgame
   .gitignore
   docs/
@@ -418,10 +433,11 @@ SimpleGame/
 | M11 | Отладка | Ctrl+F1 оверлей (FPS, регистры), Ctrl+F2 монитор памяти, Ctrl+F9 пауза, Ctrl+F12 скриншот | Работает во время игры, не меняет память ученика |
 | M12 | PCM и дисковый контроллер (опц.) | PCM-канал, `disk_load_wav`, регистры диска | WAV проигрывается и зацикливается; тесты песочницы через регистры |
 | M13 | Уроки и примеры | 15 уроков (Markdown) + примеры + игры; `vgame examples`, `vgame lesson` | Каждый пример проходит smoke-тест (60 кадров без окна); `vgame lesson 1` копирует урок |
-| M14 | Упаковка и публикация | Сборка wheel/sdist, проверка в чистом окружении, TestPyPI, PyPI | 1) `pip install .` и `pip install dist/*.whl` в чистом venv на Windows и Linux — `vgame init` + `vgame run` работают; 2) `twine check` без ошибок; 3) установка с TestPyPI (`pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple VirtualGame`) работает; 4) публикация на PyPI, `pip install VirtualGame` на чистой машине; ученик с нуля запускает урок 1 за 10 минут по README |
+| M14 | Упаковка (локально) | Сборка wheel/sdist, `LICENSE` (MIT) в пакете, проверка в чистом окружении | 1) `pip install .` и `pip install dist/*.whl` в чистом venv на Windows и Linux с Python 3.10 и 3.13 — `vgame init` + `vgame run` работают; 2) `twine check dist/*` без ошибок; 3) ученик с нуля ставит пакет из wheel и запускает урок 1 за 10 минут по README |
+| M15 | Публикация — **отложено** | TestPyPI, затем PyPI | Выполняется по отдельному решению: 1) установка с TestPyPI (`pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple VirtualGame`) работает; 2) публикация на PyPI, `pip install VirtualGame` на чистой машине. Раннюю загрузку 0.0.1 для резервирования имени тоже откладываем |
 
 Минимально полезный продукт: M0–M4, M6–M8 (уже можно делать «Змейку» через `vgame run`);
-мышь, звук и диск — следующими итерациями, публикация — после M13.
+мышь, звук и диск — следующими итерациями, локальная упаковка (M14) — после M13; публикация (M15) отложена.
 
 ---
 
@@ -468,8 +484,8 @@ SimpleGame/
   по кадрам (`VGAME_MAX_FRAMES`), коды возврата, сообщение об ошибке со строкой.
 - **Smoke-тесты примеров и уроков:** каждый запускается через `vgame run` без окна на N кадров
   с заранее записанной последовательностью клавиш и мыши.
-- **Упаковка:** сборка wheel, установка в чистый venv, `vgame --version`, `vgame init`, `vgame run`
-  (локально, затем в CI на Windows и Linux).
+- **Упаковка:** сборка wheel, установка в чистый venv (Python 3.10 и последняя версия), `vgame --version`,
+  `vgame init`, `vgame run` — локально, затем в CI на Windows и Linux. Проверки TestPyPI/PyPI — вместе с M15 (отложено).
 - **Ручная проверка на Windows:** чеклист (масштаб экрана 100/150%, русская раскладка, звук,
   закрытие окна, запуск из IDLE, VS Code и командой `vgame run`).
 
@@ -494,11 +510,12 @@ SimpleGame/
   `vgame info` показывает, какой pygame загружен.
 - *Команда `vgame` не находится.* В Windows папка Scripts часто не в `PATH` — в README указываем
   `python -m virtualgame` как запасной вариант.
-- *Имя на PyPI.* Свободно на 30.11.2026, но не зарезервировано; стоит загрузить первую версию
-  (хотя бы 0.0.1 с каркасом) пораньше.
+- *Имя на PyPI.* Свободно на 30.11.2026, но не зарезервировано, а публикация отложена — к моменту
+  публикации проверить ещё раз; если занято, запасные имена — в разделе 9.
 - *Безопасность диска.* Песочница с тестами на обход путей; честное предупреждение, что это не защита.
 
+**Решено:** лицензия MIT; минимальная версия Python 3.10 (`tomli` для 3.10); публикация на PyPI отложена.
+
 **Открытые вопросы:**
-1. Лицензия (предлагается MIT) и чей аккаунт PyPI используется для публикации.
-2. Минимальная версия Python: предлагается 3.10 (нужен `tomli`), либо 3.11 без лишней зависимости.
-3. Достаточна ли задержка звука ~50 мс через `pygame.mixer` или нужен `sounddevice`.
+1. Достаточна ли задержка звука ~50 мс через `pygame.mixer` или нужен `sounddevice` (проверить в M9).
+2. Когда публиковать и с какого аккаунта PyPI (вместе с M15).
