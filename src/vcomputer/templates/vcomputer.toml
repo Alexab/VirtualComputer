@@ -1,0 +1,24 @@
+[computer]
+name = "{name}"
+mode = "{mode}"       # text | gfx | rgb
+width = {width}         # стандартные: 160x120, 320x200, 320x240, 640x480, 800x600, 1024x768, 1280x720, 1280x1024, 1920x1080
+height = {height}
+font = "auto"       # высота шрифта текста: auto (8 до 320x240, 16 выше), 8 или 16
+scale = "auto"      # или целое число 1-32
+fullscreen = false
+warn_slow = true    # предупреждать о скорости выше 640x480
+fps = 60
+threaded = true
+
+[disk]
+root = "disk"
+max_file_kib = 1024
+max_total_kib = 16384
+max_files = 256
+
+[sound]
+enabled = true
+volume = 200        # общая громкость 0-255
+
+[run]
+main = "main.py"    # что запускать по vcomputer run без аргументов
