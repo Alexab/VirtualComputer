@@ -1,4 +1,4 @@
-# VirtualGame
+# Virtual Computer (vcomputer)
 
 Учебный проект на Python: простой «виртуальный компьютер» с видеопамятью, двойной буферизацией,
 клавиатурой, мышью, звуком и диском. Школьник пишет обычную программу на Python, записывает числа
@@ -8,12 +8,12 @@
 
 ```bash
 pip install .                  # из папки проекта (публикация на PyPI отложена)
-vgame init мой_компьютер       # новый компьютер: vgame.toml, main.py, disk/, README.md
+vcomputer init мой_компьютер   # новый компьютер: vcomputer.toml, main.py, disk/, README.md
 cd мой_компьютер
-vgame run main.py              # включить компьютер и выполнить программу
+vcomputer run main.py          # включить компьютер и выполнить программу
 ```
 
-Если команда `vgame` не находится (папка Scripts не в `PATH`), используйте `python -m virtualgame`.
+Если команда `vcomputer` не находится (папка Scripts не в `PATH`), используйте `python -m vcomputer`.
 
 Программа ученика — обычный Python, API уже доступен:
 
@@ -23,11 +23,12 @@ tone(0, 440, 200)                   # пискнуть 0,2 с
 wait()
 ```
 
-Имена: пакет `VirtualGame`, импорт `virtualgame`, команда `vgame`.
+Имена: пакет `vcomputer`, импорт `vcomputer`, команда `vcomputer` (запасной вариант — `python -m vcomputer`),
+файл настроек `vcomputer.toml`.
 
 ## Документы
 
-- [План разработки](docs/plan.md) — цели, команды `vgame`, этапы, учебный трек.
+- [План разработки](docs/plan.md) — цели, команды `vcomputer`, этапы, учебный трек.
 - [Архитектура](docs/architecture.md) — карта памяти, регистры, API.
 
 ## Статус
