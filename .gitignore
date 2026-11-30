@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# Тесты и инструменты
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# ОС
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Данные учеников (виртуальный диск) и скриншоты
+disk/
+screenshots/
