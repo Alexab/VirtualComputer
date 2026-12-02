@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -11,12 +12,16 @@ using System.Windows.Forms;
 namespace VirtualComputer.Setup
 {
     /// <summary>
-    /// Мастер установки: приветствие → анализ системы → выбор Python → папки и ярлыки → установка → готово.
+    /// Мастер установки: о программе → проверка компьютера → выбор Python → папки и ярлыки → установка → готово.
     /// В режиме /passive (повторный запуск с правами администратора) сразу идёт установка.
+    ///
+    /// Все размеры задаются для 96 точек на дюйм и пересчитываются функцией D() под масштаб экрана
+    /// (125 %, 150 % …): шрифты Windows увеличивает сама, а координаты и размеры — нет.
     /// </summary>
     internal sealed class WizardForm : Form
     {
         readonly Session s;
+        readonly float scale;
         readonly Label header, subHeader;
         readonly Panel body;
         readonly Button back, next, cancel;
@@ -25,13 +30,10 @@ namespace VirtualComputer.Setup
         CancellationTokenSource cts;
         bool busy;
 
-        // страница выбора
         RadioButton rbOwn, rbExisting;
         ComboBox cbPython;
-        // страница папок
         TextBox tbDir, tbUser;
         CheckBox chkAllUsers, chkDesktop, chkVsCode, chkLaunch;
-        // установка
         ProgressBar bar;
         Label stage;
         TextBox logBox;
@@ -39,39 +41,53 @@ namespace VirtualComputer.Setup
 
         static readonly Font BaseFont = new Font("Segoe UI", 9f);
 
+        int D(int px) { return (int)Math.Round(px * scale); }
+
+        /// <summary>Масштаб экрана (1,0 = 100 %, 1,5 = 150 %). DeviceDpi до создания окна всегда 96, поэтому берём у экрана.</summary>
+        public static float ScreenScale()
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) return Math.Max(1f, g.DpiX / 96f);
+        }
+        int BodyWidth { get { return body.ClientSize.Width - body.Padding.Horizontal; } }
+        int BodyHeight { get { return body.ClientSize.Height - body.Padding.Vertical; } }
+
         public WizardForm(Session session)
         {
             s = session;
+            AutoScaleMode = AutoScaleMode.None;
+            scale = ScreenScale();
             Text = Program.Title + " " + BuildVersion.Text + (s.IsLite ? " (lite)" : "");
             Font = BaseFont;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            ClientSize = new Size(680, 500);
+            ClientSize = new Size(D(680), D(500));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             using (var ico = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 if (ico != null) Icon = new Icon(ico);
 
-            var top = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Color.White };
-            header = new Label { Left = 16, Top = 10, Width = 640, Height = 26, Font = new Font("Segoe UI", 13f, FontStyle.Bold) };
-            subHeader = new Label { Left = 18, Top = 38, Width = 640, Height = 20, ForeColor = Color.DimGray };
+            // шапка: высота строк — по настоящему размеру шрифта, а не по фиксированным пикселям
+            var headerFont = new Font("Segoe UI", 13f, FontStyle.Bold);
+            int headerH = TextRenderer.MeasureText("Ву", headerFont).Height;
+            int subH = TextRenderer.MeasureText("Ву", BaseFont).Height;
+            header = new Label { Left = D(16), Top = D(10), Width = D(648), Height = headerH, Font = headerFont, AutoEllipsis = true };
+            subHeader = new Label { Left = D(18), Top = header.Bottom + D(2), Width = D(648), Height = subH, ForeColor = Color.DimGray, AutoEllipsis = true };
+            var top = new Panel { Dock = DockStyle.Top, Height = subHeader.Bottom + D(10), BackColor = Color.White };
             top.Controls.Add(header);
             top.Controls.Add(subHeader);
             var line = new Label { Dock = DockStyle.Top, Height = 1, BackColor = Color.Silver };
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52 };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = D(54) };
             var line2 = new Label { Dock = DockStyle.Top, Height = 1, BackColor = Color.Silver };
-            back = new Button { Text = "< Назад", Width = 96, Height = 28, Top = 13, Left = 360 };
-            next = new Button { Text = "Далее >", Width = 110, Height = 28, Top = 13, Left = 460 };
-            cancel = new Button { Text = "Отмена", Width = 96, Height = 28, Top = 13, Left = 576 };
+            back = new Button { Text = "< Назад", Width = D(100), Height = D(30), Top = D(12), Left = D(348) };
+            next = new Button { Text = "Далее >", Width = D(116), Height = D(30), Top = D(12), Left = D(452) };
+            cancel = new Button { Text = "Отмена", Width = D(100), Height = D(30), Top = D(12), Left = D(572) };
             bottom.Controls.AddRange(new Control[] { line2, back, next, cancel });
             back.Click += (o, e) => Show(page - 1);
             next.Click += (o, e) => Next();
             cancel.Click += (o, e) => Close();
             AcceptButton = next;
 
-            body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 8) };
+            body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(D(20), D(14), D(20), D(8)) };
             Controls.Add(body);
             Controls.Add(bottom);
             Controls.Add(line);
@@ -82,14 +98,11 @@ namespace VirtualComputer.Setup
 
         void OnClosing(object sender, FormClosingEventArgs e)
         {
-            if (busy)
-            {
-                if (MessageBox.Show(this, "Прервать установку? Уже сделанное будет отменено.", Text,
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                { e.Cancel = true; return; }
-                if (cts != null) cts.Cancel();
-                e.Cancel = true;
-            }
+            if (!busy) return;
+            if (MessageBox.Show(this, "Прервать установку? Уже сделанное будет отменено.", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes && cts != null)
+                cts.Cancel();
+            e.Cancel = true;
         }
 
         void SetHeader(string h, string sub)
@@ -98,13 +111,41 @@ namespace VirtualComputer.Setup
             subHeader.Text = sub;
         }
 
-        Label Text_(string text, int top, int height = 0)
+        /// <summary>Абзац текста с переносом строк; top и left — в точках при 96 dpi.</summary>
+        Label Para(string text, int top, int left = 0, Color? color = null)
         {
-            var l = new Label { Text = text, Left = 0, Top = top, Width = body.ClientSize.Width - 36, AutoSize = height == 0 };
-            if (height == 0) l.MaximumSize = new Size(body.ClientSize.Width - 36, 0);
-            else l.Height = height;
+            var l = new Label { Left = body.Padding.Left + D(left), Top = body.Padding.Top + D(top), Width = BodyWidth - D(left) };
+            if (color.HasValue) l.ForeColor = color.Value;
             body.Controls.Add(l);
+            SetText(l, text);
             return l;
+        }
+
+        /// <summary>Текст абзаца и высота по нему (с переносом по ширине).</summary>
+        static void SetText(Label l, string text)
+        {
+            l.Text = text;
+            l.Height = TextRenderer.MeasureText(text.Length == 0 ? " " : text, l.Font, new Size(l.Width, int.MaxValue),
+                TextFormatFlags.WordBreak).Height + 2;
+        }
+
+        /// <summary>Поставить элемент под предыдущим с отступом gap (в точках при 96 dpi).</summary>
+        static T Below<T>(T c, Control prev, int gap, float scale) where T : Control
+        {
+            c.Top = prev.Bottom + (int)Math.Round(gap * scale);
+            return c;
+        }
+
+        T Below<T>(T c, Control prev, int gap) where T : Control { return Below(c, prev, gap, scale); }
+
+        T Place<T>(T c, int left, int top, int width = -1, int height = -1) where T : Control
+        {
+            c.Left = body.Padding.Left + D(left);
+            c.Top = body.Padding.Top + D(top);
+            if (width >= 0) c.Width = D(width);
+            if (height >= 0) c.Height = D(height);
+            body.Controls.Add(c);
+            return c;
         }
 
         void Show(int p)
@@ -153,29 +194,46 @@ namespace VirtualComputer.Setup
 
         void PageWelcome()
         {
-            SetHeader("Virtual Computer " + BuildVersion.Text, "Учебный виртуальный компьютер на Python");
-            Text_("Установщик проверит систему, подберёт Python и поставит Virtual Computer: программу, примеры, "
-                + "уроки, документацию и ярлыки в меню «Пуск».\n\n"
-                + "По умолчанию ставится собственный Python " + s.Payload.PythonVersion + " — он ничего не меняет в системе "
-                + "и не мешает другим установленным версиям. Можно выбрать и уже установленный Python 3.10 или новее.\n\n"
-                + (s.IsLite
-                    ? "Это lite-установщик: Python и pygame-ce (около 60 МБ) будут скачаны из интернета. Если скачать "
-                      + "не получится, установщик предложит полный вариант, которому интернет не нужен."
-                    : "Это полный установщик: всё нужное уже внутри, интернет не нужен.")
-                + "\n\nПрава администратора не нужны (кроме установки для всех пользователей).", 4);
+            SetHeader("Virtual Computer " + BuildVersion.Text, "Учебный виртуальный компьютер для тех, кто учится программировать");
+            var about = Para("Virtual Computer — простой компьютер внутри вашего компьютера. У него есть память, экран с "
+               + "текстовым и графическим режимами, клавиатура, мышь, звук и диск.\n\n"
+               + "Вы пишете обычные программы на Python и шаг за шагом проходите путь от первой буквы на экране "
+               + "до своей игры — понимая, как всё устроено внутри.\n\n"
+               + "Вместе с программой устанавливаются уроки, примеры (например, «Змейка»), редактор и документация.", 0);
+            var net = Para(s.IsLite
+                    ? "Нужные файлы (около 60 МБ) будут скачаны из интернета."
+                    : "Интернет для установки не нужен.", 0, 0, Color.DimGray);
+            net.Top = about.Bottom + D(18);
+            Para("Нажмите «Далее», чтобы продолжить.", 0, 0, Color.DimGray).Top = net.Bottom + D(6);
         }
 
         void PageAnalysis()
         {
-            SetHeader("Анализ системы", "Ищем установленные Python и проверяем, подходят ли они");
-            var box = new TextBox
+            SetHeader("Проверка компьютера", "Установщик смотрит, что уже есть на компьютере");
+            var summary = Para("Проверяю…", 0);
+            var details = new TextBox
             {
-                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Left = 0, Top = 0,
-                Width = body.ClientSize.Width - 36, Height = body.ClientSize.Height - 20, BackColor = Color.White,
-                Font = new Font("Consolas", 9f), Text = "Проверяю…",
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
+                BackColor = Color.White, Font = new Font("Consolas", 8.5f), Visible = false,
             };
-            body.Controls.Add(box);
-            if (s.Report != null) { box.Text = s.Report.Describe(s.IsLite).Replace("\n", "\r\n"); return; }
+            Place(details, 0, 0);
+            details.Width = BodyWidth;
+            var more = Place(new Button { Text = "Подробности", Visible = false, AutoSize = true }, 0, 0);
+            more.Click += (o, e) =>
+            {
+                details.Visible = !details.Visible;
+                more.Text = details.Visible ? "Скрыть подробности" : "Подробности";
+            };
+            Action fill = () =>
+            {
+                SetText(summary, Summary(s.Report));
+                Below(more, summary, 10);
+                Below(details, more, 8);
+                details.Height = body.ClientSize.Height - body.Padding.Bottom - details.Top;
+                details.Text = s.Report.Describe(s.IsLite).Replace("\n", "\r\n");
+                more.Visible = true;
+            };
+            if (s.Report != null) { fill(); return; }
             next.Enabled = back.Enabled = false;
             busy = true;
             Task.Run(() => s.Analyze()).ContinueWith(t =>
@@ -184,42 +242,60 @@ namespace VirtualComputer.Setup
                 back.Enabled = true;
                 if (t.Exception != null)
                 {
-                    box.Text = "Ошибка анализа: " + t.Exception.InnerException.Message;
+                    SetText(summary, "Не удалось проверить компьютер: " + t.Exception.InnerException.Message);
                     return;
                 }
-                box.Text = s.Report.Describe(s.IsLite).Replace("\n", "\r\n");
+                fill();
                 next.Enabled = true;
                 if (s.IsLite && s.Report.NetworkChecked && !s.Report.NetworkOk)
-                    BeginInvoke((Action)(() => OfferFull("Нет доступа к серверам, с которых lite-установщик скачивает Python и pygame-ce.")));
+                    BeginInvoke((Action)(() => OfferFull("Нет доступа к серверам, с которых скачиваются нужные файлы.")));
             }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        /// <summary>Короткий понятный итог проверки (подробности — под кнопкой).</summary>
+        string Summary(SystemReport r)
+        {
+            var lines = new List<string>();
+            if (r.Existing != null)
+                lines.Add("• Уже установлен Virtual Computer " + r.Existing.Version + " — он будет обновлён, ваши программы сохранятся.");
+            var good = r.SuitablePythons.ToList();
+            if (good.Count == 0)
+                lines.Add("• Будет установлен собственный Python " + s.Payload.PythonVersion + " — ничего дополнительно ставить не нужно.");
+            else
+                lines.Add("• Найден подходящий Python " + good[0].Version + ". Рекомендуем всё же собственный Python — "
+                        + "он не зависит от того, что установлено в системе.");
+            if (s.IsLite && r.NetworkChecked)
+                lines.Add(r.NetworkOk ? "• Интернет доступен — нужные файлы будут скачаны."
+                                      : "• Интернет недоступен — понадобится полный установщик.");
+            if (r.FreeBytes > 0 && r.FreeBytes < 500L << 20)
+                lines.Add("• Мало места на диске: нужно около 200 МБ.");
+            lines.Add("");
+            lines.Add("Всё готово к установке.");
+            return string.Join("\n", lines);
         }
 
         void PageMode()
         {
-            SetHeader("Какой Python использовать", "Virtual Computer работает на Python 3.10 или новее");
-            rbOwn = new RadioButton
+            SetHeader("Python для Virtual Computer", "Virtual Computer работает на языке Python");
+            rbOwn = Place(new RadioButton
             {
-                Text = "Свой Python " + s.Payload.PythonVersion + " (рекомендуется)", Left = 0, Top = 4, Width = 600,
-                Font = new Font(BaseFont, FontStyle.Bold), Checked = true,
-            };
-            body.Controls.Add(rbOwn);
-            Text_("Отдельная копия Python внутри папки программы, с редактором IDLE. Систему не меняет, другие Python "
-                + "не трогает, работает одинаково на любом компьютере.", 30).Left = 20;
-            rbExisting = new RadioButton { Text = "Уже установленный Python", Left = 0, Top = 92, Width = 600, Font = new Font(BaseFont, FontStyle.Bold) };
-            body.Controls.Add(rbExisting);
-            Text_("Для Virtual Computer будет создано отдельное виртуальное окружение — установленные пакеты не изменятся.", 118).Left = 20;
-            cbPython = new ComboBox { Left = 20, Top = 160, Width = 600, DropDownStyle = ComboBoxStyle.DropDownList };
+                Text = "Собственный Python " + s.Payload.PythonVersion + " (рекомендуется)",
+                Font = new Font(BaseFont, FontStyle.Bold), Checked = true, AutoSize = true,
+            }, 0, 0);
+            var ownText = Below(Para("Отдельная копия Python с редактором IDLE внутри папки программы. Ничего не меняет "
+               + "в системе и не мешает другим программам.", 0, 20), rbOwn, 2);
+            rbExisting = Below(Place(new RadioButton { Text = "Уже установленный Python", Font = new Font(BaseFont, FontStyle.Bold), AutoSize = true }, 0, 0), ownText, 16);
+            var existingText = Below(Para("Для Virtual Computer будет создано отдельное окружение — установленные пакеты "
+               + "не изменятся.", 0, 20), rbExisting, 2);
+            cbPython = Below(Place(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 20, 0), existingText, 8);
+            cbPython.Width = BodyWidth - D(20);
+            var info = Below(Para("", 0, 20, Color.DimGray), cbPython, 8);
             var suitable = s.Report.SuitablePythons.ToList();
             foreach (var p in suitable) cbPython.Items.Add(p);
-            body.Controls.Add(cbPython);
-            var info = Text_("", 192);
-            info.Left = 20;
-            info.ForeColor = Color.DimGray;
             if (suitable.Count == 0)
             {
                 rbExisting.Enabled = cbPython.Enabled = false;
-                int all = s.Report.Pythons.Count;
-                info.Text = all == 0 ? "Python не найден." : "Найдено Python: " + all + ", но ни один не подходит (подробности — на предыдущей странице).";
+                SetText(info, "Подходящий Python (3.10 или новее, 64 бит) не найден.");
             }
             else
             {
@@ -227,7 +303,7 @@ namespace VirtualComputer.Setup
                 Action showNotes = () =>
                 {
                     var p = cbPython.SelectedItem as PythonInfo;
-                    info.Text = p == null ? "" : string.Join("\n", p.Notes);
+                    SetText(info, p == null ? "" : string.Join("\n", p.Notes));
                 };
                 cbPython.SelectedIndexChanged += (o, e) => { showNotes(); rbExisting.Checked = true; };
                 showNotes();
@@ -240,34 +316,42 @@ namespace VirtualComputer.Setup
             SetHeader("Папки и ярлыки", "Куда поставить программу и где хранить ваши программы");
             bool allUsers = s.Options.AllUsers;
             string defDir = s.Options.Dir ?? (s.Report.Existing != null ? s.Report.ExistingDir : InstallPlan.DefaultProgramDir(allUsers));
-            Text_("Папка программы:", 4);
-            tbDir = new TextBox { Left = 0, Top = 26, Width = 520, Text = defDir };
-            var bDir = new Button { Text = "Обзор…", Left = 528, Top = 24, Width = 90, Height = 26 };
+            int browseW = 96, gap = 8;
+            int boxW = (int)Math.Round((BodyWidth - D(browseW + gap)) / scale);
+
+            var l1 = Para("Папка программы:", 0);
+            tbDir = Below(Place(new TextBox { Text = defDir }, 0, 0, boxW), l1, 4);
+            var bDir = Place(new Button { Text = "Обзор…" }, boxW + gap, 0, browseW);
+            bDir.Height = tbDir.Height + D(2);
+            bDir.Top = tbDir.Top - D(1);
             bDir.Click += (o, e) => Browse(tbDir);
-            Text_("Ваши программы, примеры и уроки (не удаляются при удалении Virtual Computer):", 62);
-            tbUser = new TextBox { Left = 0, Top = 84, Width = 520, Text = s.Options.UserDir ?? InstallRecord.DefaultUserDir() };
-            var bUser = new Button { Text = "Обзор…", Left = 528, Top = 82, Width = 90, Height = 26 };
+            var l2 = Below(Para("Ваши программы, примеры и уроки (остаются при удалении Virtual Computer):", 0), tbDir, 14);
+            tbUser = Below(Place(new TextBox { Text = s.Options.UserDir ?? InstallRecord.DefaultUserDir() }, 0, 0, boxW), l2, 4);
+            var bUser = Place(new Button { Text = "Обзор…" }, boxW + gap, 0, browseW);
+            bUser.Height = tbUser.Height + D(2);
+            bUser.Top = tbUser.Top - D(1);
             bUser.Click += (o, e) => Browse(tbUser);
-            chkAllUsers = new CheckBox { Text = "Для всех пользователей компьютера (нужны права администратора)", Left = 0, Top = 126, Width = 620, Checked = allUsers };
+
+            chkAllUsers = Below(Place(new CheckBox { Text = "Для всех пользователей компьютера (нужны права администратора)", AutoSize = true, Checked = allUsers }, 0, 0), tbUser, 16);
+            chkDesktop = Below(Place(new CheckBox { Text = "Значок на рабочем столе", AutoSize = true, Checked = s.Options.Desktop }, 0, 0), chkAllUsers, 6);
+            chkVsCode = Below(Place(new CheckBox
+            {
+                Text = s.Report.VsCode != null ? "Ярлык «Открыть в VS Code»" : "Ярлык «Открыть в VS Code» (VS Code не найден)",
+                AutoSize = true, Checked = s.Report.VsCode != null && s.Options.VsCode, Enabled = s.Report.VsCode != null,
+            }, 0, 0), chkDesktop, 6);
+            const string everyUser = "«Документы\\Virtual Computer» каждого пользователя";
             chkAllUsers.CheckedChanged += (o, e) =>
             {
                 tbDir.Text = InstallPlan.DefaultProgramDir(chkAllUsers.Checked);
                 tbUser.Enabled = bUser.Enabled = !chkAllUsers.Checked;
-                if (chkAllUsers.Checked) tbUser.Text = "«Документы\\Virtual Computer» каждого пользователя";
-                else tbUser.Text = InstallRecord.DefaultUserDir();
+                tbUser.Text = chkAllUsers.Checked ? everyUser : InstallRecord.DefaultUserDir();
             };
-            chkDesktop = new CheckBox { Text = "Значок на рабочем столе", Left = 0, Top = 154, Width = 620, Checked = s.Options.Desktop };
-            chkVsCode = new CheckBox
-            {
-                Text = s.Report.VsCode != null ? "Ярлык «Открыть в VS Code» и настройки Python для VS Code" : "VS Code не найден",
-                Left = 0, Top = 182, Width = 620, Checked = s.Report.VsCode != null && s.Options.VsCode, Enabled = s.Report.VsCode != null,
-            };
-            body.Controls.AddRange(new Control[] { tbDir, bDir, tbUser, bUser, chkAllUsers, chkDesktop, chkVsCode });
-            if (allUsers) { tbUser.Enabled = bUser.Enabled = false; tbUser.Text = "«Документы\\Virtual Computer» каждого пользователя"; }
-            Text_("В меню «Пуск» появится папка «Virtual Computer»: запуск, редактор IDLE, командная строка, примеры, "
-                + "уроки, документация и удаление.", 222).ForeColor = Color.DimGray;
+            if (allUsers) { tbUser.Enabled = bUser.Enabled = false; tbUser.Text = everyUser; }
+            var menuText = Below(Para("В меню «Пуск» появится папка «Virtual Computer»: запуск, редактор, примеры, уроки, "
+               + "документация и удаление.", 0, 0, Color.DimGray), chkVsCode, 16);
             if (s.Report.Existing != null)
-                Text_("Установленная версия " + s.Report.Existing.Version + " будет заменена новой; ваши программы останутся.", 270).ForeColor = Color.DarkGreen;
+                Below(Para("Установленная версия " + s.Report.Existing.Version + " будет заменена новой; ваши программы останутся.",
+                     0, 0, Color.DarkGreen), menuText, 8);
             next.Text = "Установить";
         }
 
@@ -324,7 +408,7 @@ namespace VirtualComputer.Setup
         {
             try
             {
-                var p = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, s.Options.ToArgs(false, true))
+                Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, s.Options.ToArgs(false, true))
                 { UseShellExecute = true, Verb = "runas" });
                 ExitCode = ExitCodes.Ok;
                 Close();
@@ -340,16 +424,18 @@ namespace VirtualComputer.Setup
         {
             SetHeader("Установка", "Это займёт одну-две минуты");
             back.Enabled = next.Enabled = false;
-            stage = Text_("Подготовка…", 4, 20);
-            bar = new ProgressBar { Left = 0, Top = 28, Width = body.ClientSize.Width - 36, Height = 20 };
-            logBox = new TextBox
+            stage = Place(new Label { Text = "Подготовка…", AutoEllipsis = true }, 0, 0, -1, 22);
+            stage.Width = BodyWidth;
+            bar = Place(new ProgressBar(), 0, 26, -1, 20);
+            bar.Width = BodyWidth;
+            logBox = Place(new TextBox
             {
-                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Left = 0, Top = 58,
-                Width = body.ClientSize.Width - 36, Height = body.ClientSize.Height - 70, BackColor = Color.White, Font = new Font("Consolas", 8.5f),
-            };
-            body.Controls.Add(bar);
-            body.Controls.Add(logBox);
-            Action<string> onLine = line => { if (IsHandleCreated) BeginInvoke((Action)(() => logBox.AppendText(line + "\r\n"))); };
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                BackColor = Color.White, Font = new Font("Consolas", 8.5f),
+            }, 0, 56);
+            logBox.Width = BodyWidth;
+            logBox.Height = BodyHeight - D(56);
+            Action<string> onLine = text => { if (IsHandleCreated) BeginInvoke((Action)(() => logBox.AppendText(text + "\r\n"))); };
             s.Log.Line += onLine;
             busy = true;
             cts = new CancellationTokenSource();
@@ -393,9 +479,10 @@ namespace VirtualComputer.Setup
             body.Controls.Clear();
             string logCopy = Path.Combine(Path.GetTempPath(), "VirtualComputerSetup.log");
             s.Log.CopyTo(logCopy);
-            Text_(message + "\n\nПодробности в журнале:\n" + logCopy, 4);
+            Para(message + "\n\nПодробности в журнале:\n" + logCopy, 0);
             next.Text = "Закрыть";
             next.Enabled = true;
+            back.Enabled = false;
             page = 5;
             chkLaunch = null;
         }
@@ -404,12 +491,12 @@ namespace VirtualComputer.Setup
         {
             SetHeader("Virtual Computer установлен", "Всё готово");
             string user = s.Installed != null ? s.Installed.ResolveUserDir() : "";
-            Text_("Virtual Computer " + BuildVersion.Text + " установлен.\n\n"
-                + "• В меню «Пуск» → «Virtual Computer»: запуск, редактор IDLE, примеры, уроки и документация.\n"
-                + "• Ваши программы: " + user + "\n"
-                + "• Первая программа — «Мой компьютер\\main.py»: откройте её в редакторе и меняйте.", 4);
-            chkLaunch = new CheckBox { Text = "Запустить Virtual Computer", Left = 0, Top = 150, Width = 400, Checked = true };
-            body.Controls.Add(chkLaunch);
+            var done = Para("Virtual Computer " + BuildVersion.Text + " установлен.\n\n"
+               + "• Меню «Пуск» → «Virtual Computer»: запуск, редактор IDLE, примеры, уроки и документация.\n"
+               + "• Ваши программы: " + user + "\n"
+               + "• Первая программа — «Мой компьютер\\main.py»: откройте её в редакторе и меняйте.\n"
+               + "• Удалить: «Программы и компоненты» или ярлык «Удалить Virtual Computer».", 0);
+            chkLaunch = Below(Place(new CheckBox { Text = "Запустить Virtual Computer", AutoSize = true, Checked = true }, 0, 0), done, 16);
             next.Text = "Готово";
             back.Enabled = false;
             cancel.Enabled = false;

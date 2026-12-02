@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="AssemblyInfo.cs" />
     <Compile Include="$(ShareDir)InstallRecord.cs" Link="Shared\InstallRecord.cs" />
     <Compile Include="$(ShareDir)Proc.cs" Link="Shared\Proc.cs" />
     <Compile Include="$(ShareDir)UserData.cs" Link="Shared\UserData.cs" />

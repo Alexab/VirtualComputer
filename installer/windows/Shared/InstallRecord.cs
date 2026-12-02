@@ -91,6 +91,7 @@ namespace VirtualComputer.Setup
         public string ContentDir { get { return System.IO.Path.Combine(ProgramDir, "content"); } }
         public string DocsDir { get { return System.IO.Path.Combine(ProgramDir, "docs"); } }
         public string LauncherExe { get { return System.IO.Path.Combine(ProgramDir, "launcher.exe"); } }
+        public string UninstallExe { get { return System.IO.Path.Combine(ProgramDir, "uninstall.exe"); } }
     }
 
     /// <summary>Мелкие помощники для JSON (JavaScriptSerializer отдаёт словари и ArrayList).</summary>

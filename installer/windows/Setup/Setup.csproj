@@ -29,6 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Options.cs" />
     <Compile Include="Payload.cs" />
     <Compile Include="TarGz.cs" />

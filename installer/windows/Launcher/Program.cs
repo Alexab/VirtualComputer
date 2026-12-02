@@ -32,7 +32,13 @@ namespace VirtualComputer.Setup
             Application.EnableVisualStyles();
             string exe = Process.GetCurrentProcess().MainModule.FileName;
             string programDir = Path.GetDirectoryName(exe);
-            string command = args.Length > 0 ? args[0].ToLowerInvariant() : "run";
+            // uninstall.exe — та же программа: без параметров она удаляет Virtual Computer
+            bool isUninstallExe = Path.GetFileNameWithoutExtension(exe).StartsWith("uninstall", StringComparison.OrdinalIgnoreCase)
+                               || Path.GetFileNameWithoutExtension(exe).StartsWith("vcomputer-uninstall", StringComparison.OrdinalIgnoreCase);
+            string command = args.Length > 0 && !args[0].StartsWith("/") ? args[0].ToLowerInvariant()
+                           : isUninstallExe ? "uninstall" : "run";
+            if (command == "uninstall" && (args.Length == 0 || args[0].StartsWith("/")))
+                args = Prepend("uninstall", args);
             try
             {
                 if (command == "uninstall") return Uninstall(exe, programDir, args);
@@ -76,6 +82,13 @@ namespace VirtualComputer.Setup
             {
                 return Fail(e.Message);
             }
+        }
+
+        static string[] Prepend(string first, string[] rest)
+        {
+            var list = new List<string> { first };
+            list.AddRange(rest);
+            return list.ToArray();
         }
 
         static string Expand(string arg, InstallRecord rec)
@@ -144,7 +157,8 @@ namespace VirtualComputer.Setup
             // и ждёт (тихое удаление) — тогда папку дочищаем через несколько секунд после выхода.
             bool onlyLauncherLeft = Directory.Exists(target) && Array.TrueForAll(
                 Directory.GetFileSystemEntries(target),
-                f => Path.GetFileName(f).Equals("launcher.exe", StringComparison.OrdinalIgnoreCase));
+                f => Path.GetFileName(f).Equals("launcher.exe", StringComparison.OrdinalIgnoreCase)
+                  || Path.GetFileName(f).Equals("uninstall.exe", StringComparison.OrdinalIgnoreCase));
             if (onlyLauncherLeft) Uninstaller.ScheduleDirDelete(target);
             bool ok = !Directory.Exists(target) || onlyLauncherLeft;
             if (!quiet)

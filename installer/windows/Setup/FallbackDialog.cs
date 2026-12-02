@@ -21,31 +21,34 @@ namespace VirtualComputer.Setup
         readonly Button bDownload, bBrowser, bFile, bCancel;
         CancellationTokenSource cts;
         public string FullInstaller;
+        float scale = 1f;
+
+        int D(int px) { return (int)Math.Round(px * scale); }
 
         public FallbackDialog(Session session, string reason)
         {
             s = session;
             Text = "Не удалось скачать";
             Font = new Font("Segoe UI", 9f);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            ClientSize = new Size(560, 300);
+            AutoScaleMode = AutoScaleMode.None;     // размеры пересчитываются D() под масштаб экрана
+            scale = WizardForm.ScreenScale();
+            ClientSize = new Size(D(560), D(300));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
             var text = new Label
             {
-                Left = 16, Top = 14, Width = 528, Height = 120,
+                Left = D(16), Top = D(14), Width = D(528), Height = D(120),
                 Text = reason + "\n\nПолный установщик (около 100 МБ) содержит всё нужное и работает без интернета. "
                      + "Его можно скачать отсюда, в браузере или принести на флешке.",
             };
-            status = new Label { Left = 16, Top = 140, Width = 528, Height = 20, ForeColor = Color.DimGray };
-            bar = new ProgressBar { Left = 16, Top = 164, Width = 528, Height = 16, Visible = false };
-            bDownload = new Button { Text = "Скачать полный установщик", Left = 16, Top = 196, Width = 528, Height = 28 };
-            bBrowser = new Button { Text = "Открыть страницу загрузки в браузере", Left = 16, Top = 230, Width = 260, Height = 28 };
-            bFile = new Button { Text = "Указать скачанный файл…", Left = 284, Top = 230, Width = 260, Height = 28 };
-            bCancel = new Button { Text = "Отмена", Left = 444, Top = 264, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
+            status = new Label { Left = D(16), Top = D(140), Width = D(528), Height = D(20), ForeColor = Color.DimGray };
+            bar = new ProgressBar { Left = D(16), Top = D(164), Width = D(528), Height = D(16), Visible = false };
+            bDownload = new Button { Text = "Скачать полный установщик", Left = D(16), Top = D(196), Width = D(528), Height = D(28) };
+            bBrowser = new Button { Text = "Открыть страницу загрузки в браузере", Left = D(16), Top = D(230), Width = D(260), Height = D(28) };
+            bFile = new Button { Text = "Указать скачанный файл…", Left = D(284), Top = D(230), Width = D(260), Height = D(28) };
+            bCancel = new Button { Text = "Отмена", Left = D(444), Top = D(264), Width = D(100), Height = D(28), DialogResult = DialogResult.Cancel };
             Controls.AddRange(new Control[] { text, status, bar, bDownload, bBrowser, bFile, bCancel });
             CancelButton = bCancel;
             bDownload.Click += (o, e) => Download();

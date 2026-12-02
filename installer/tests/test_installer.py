@@ -37,7 +37,8 @@ def run_setup(exe, root, *extra):
 
 
 def uninstall(root):
-    r = subprocess.run([str(root / "prog" / "launcher.exe"), "uninstall", "/quiet"], timeout=120)
+    assert (root / "prog" / "uninstall.exe").is_file()
+    r = subprocess.run([str(root / "prog" / "uninstall.exe"), "/quiet"], timeout=120)
     for _ in range(20):                      # папку дочищает отложенная команда
         if not (root / "prog").exists():
             break

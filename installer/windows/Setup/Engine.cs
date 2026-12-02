@@ -119,6 +119,7 @@ namespace VirtualComputer.Setup
 
                 Step(80, "Файлы программы");
                 WriteResource("launcher.exe", rec.LauncherExe);
+                WriteResource("launcher.exe", rec.UninstallExe);     // та же программа: без параметров удаляет
                 payload.ExtractTree("docs/", rec.DocsDir);
                 payload.ExtractTree("examples/", Path.Combine(rec.ContentDir, "examples"));
                 payload.ExtractTree("lessons/", Path.Combine(rec.ContentDir, "lessons"));
@@ -268,7 +269,7 @@ namespace VirtualComputer.Setup
                 "Функции vc.*, память, регистры, устройства", null);
             if (!plan.AllUsers)
                 lnk(Path.Combine(menu, "Мои программы.lnk"), userReal, "", "Папка с вашими программами", null);
-            lnk(Path.Combine(menu, "Удалить Virtual Computer.lnk"), launcher, "uninstall", "Удалить Virtual Computer", null);
+            lnk(Path.Combine(menu, "Удалить Virtual Computer.lnk"), rec.UninstallExe, "", "Удалить Virtual Computer", null);
 
             if (plan.Desktop)
             {
@@ -325,8 +326,8 @@ namespace VirtualComputer.Setup
                 k.SetValue("Publisher", "Virtual Computer");
                 k.SetValue("InstallLocation", rec.ProgramDir);
                 k.SetValue("DisplayIcon", Path.Combine(rec.ProgramDir, "vcomputer.ico"));
-                k.SetValue("UninstallString", Proc.Quote(rec.LauncherExe) + " uninstall");
-                k.SetValue("QuietUninstallString", Proc.Quote(rec.LauncherExe) + " uninstall /quiet");
+                k.SetValue("UninstallString", Proc.Quote(rec.UninstallExe));
+                k.SetValue("QuietUninstallString", Proc.Quote(rec.UninstallExe) + " /quiet");
                 k.SetValue("URLInfoAbout", "https://github.com/Alexab/VirtualComputer");
                 k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
                 k.SetValue("EstimatedSize", (int)(DirSize(rec.ProgramDir) / 1024), RegistryValueKind.DWord);
