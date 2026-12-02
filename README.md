@@ -156,6 +156,12 @@ python -m venv .venv
 `VCOMPUTER_EXIT=1` — не ждать закрытия окна после конца программы, `VCOMPUTER_THREADED=0` — синхронный
 режим без отдельного потока. Их же использует `vcomputer run` для передачи параметров командной строки.
 
+### Установщик для Windows
+
+Полный и lite-установщик собираются одной командой `python installer/build/build.py` (нужны git и MSBuild
+из Visual Studio 2022); готовые `.exe` появляются в `installer/dist/` и в git не попадают. Подробности —
+в [installer/README.md](installer/README.md) и [docs/installer.md](docs/installer.md).
+
 ### Изменение шрифта
 
 Отредактируйте рисунок в `tools/font8x8.txt` (8 строк из `#` и `.` на символ) и пересоберите модуль:
