@@ -43,7 +43,9 @@ def _arguments():
     parser.add_argument("--verify-shutdown", action="store_true",
                         help="остановить тестовый помощник в конце и проверить устаревшую вкладку")
     parser.add_argument("--verify-graphics", action="store_true",
-                        help="запустить короткую графическую программу и оставить окно открытым на время проверки")
+                        help="запустить короткую графическую программу с реальным окном; нужен графический сеанс")
+    parser.add_argument("--verify-window-focus", action="store_true",
+                        help="на Windows проверить, что окно программы оказалось активным поверх браузера")
     parser.add_argument("--graphics-hold-seconds", type=int, default=15,
                         help="сколько секунд держать графическое окно открытым")
     parser.add_argument("--screenshots-dir", type=Path,
@@ -72,13 +74,45 @@ def _wait_for_focus(page, element_id, timeout_ms=5000):
     raise AssertionError(f"Focus did not reach #{element_id}")
 
 
-def _launch_helper(workspace):
+def _assert_foreground_window(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    windows = []
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+
+    def collect(hwnd, _):
+        process_id = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+        if process_id.value == pid and user32.IsWindowVisible(hwnd):
+            windows.append(hwnd)
+        return True
+
+    callback = callback_type(collect)
+    user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    assert user32.EnumWindows(callback, 0), "Windows did not enumerate desktop windows"
+    foreground = user32.GetForegroundWindow()
+    window_ids = {int(window) for window in windows}
+    assert window_ids, f"pygame process {pid} has no visible top-level window"
+    assert foreground and int(foreground) in window_ids, (
+        f"pygame process {pid} is visible but not foreground (hwnds={window_ids}, foreground={foreground})")
+
+
+def _launch_helper(workspace, use_dummy_video=True):
     env = dict(os.environ)
     for name in ("PYTHONHOME", "PYTHON_HOME", "PYTHON_MAJOR_VERSION", "PYTHON_MINOR_VERSION"):
         env.pop(name, None)
     env["PYTHONPATH"] = str(ROOT / "src")
-    env["SDL_VIDEODRIVER"] = "dummy"
-    env["SDL_AUDIODRIVER"] = "dummy"
+    if use_dummy_video:
+        env["SDL_VIDEODRIVER"] = "dummy"
+        env["SDL_AUDIODRIVER"] = "dummy"
     process = subprocess.Popen(
         [sys.executable, "-s", "-m", "vcomputer", "learn", str(workspace), "--no-browser"],
         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -101,11 +135,11 @@ def _launch_helper(workspace):
 
 
 def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_dir,
-                   verify_graphics=False, graphics_hold_seconds=15):
+                   verify_graphics=False, verify_window_focus=False, graphics_hold_seconds=15):
     if name in ("chrome", "msedge"):
-        browser = playwright.chromium.launch(headless=True, channel=name)
+        browser = playwright.chromium.launch(headless=not verify_graphics, channel=name)
     else:
-        browser = getattr(playwright, name).launch(headless=True)
+        browser = getattr(playwright, name).launch(headless=not verify_graphics)
     try:
         page = browser.new_page(viewport={"width": 1365, "height": 900})
         page_errors = []
@@ -124,6 +158,14 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         page.locator("#units button").nth(1).focus()
         page.keyboard.press("Enter")
         _wait_for_focus(page, "title")
+        assert page.locator(".sidebar-tools > summary").inner_text() == "Навыки и статистика"
+        expect(page.locator("#skills")).to_be_hidden()
+        page.locator(".sidebar-tools > summary").click()
+        expect(page.locator("#skills")).to_be_visible()
+        page.locator(".sidebar-tools > summary").click()
+        progress = page.evaluate("request('/api/progress')")
+        assert page.locator("#workspace-path").inner_text() == progress["workspace_path"]
+        expect(page.locator("#open-workspace")).to_be_enabled()
 
         for track in ("junior", "adult"):
             if page.locator("#track").input_value() != track:
@@ -138,6 +180,20 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                     "(expected) => document.querySelector('#title').textContent === expected", arg=title)
                 expect(page.locator("#code-editor")).to_be_enabled(timeout=15000)
                 expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
+                content_order = page.evaluate("""() => {
+                  const content = document.querySelector('#content');
+                  const work = document.querySelector('.work-panel');
+                  const check = document.querySelector('#check');
+                  return {
+                    hasContent: Boolean(content.textContent.trim()),
+                    contentBeforeWork: Boolean(content.compareDocumentPosition(work) & Node.DOCUMENT_POSITION_FOLLOWING),
+                    checkInWork: work.contains(check),
+                  };
+                }""")
+                assert content_order["hasContent"] and content_order["contentBeforeWork"], (
+                    f"{name}/{track}/{index + 1}: lesson text must precede the editor: {content_order}")
+                assert content_order["checkInWork"], (
+                    f"{name}/{track}/{index + 1}: assignment check is outside the work area")
                 first_step = page.locator("#first-step").inner_text().strip()
                 assert first_step, f"{name}/{track}/{index + 1}: no first-step instructions"
                 assert "**" not in first_step, f"{name}/{track}/{index + 1}: raw Markdown in instructions"
@@ -159,6 +215,28 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                         page.locator("#check").click()
                     result = check_response.value.json()
                     assert result["passed"], f"{name}: first task did not pass: {result}"
+
+        page.locator("#code-editor").fill("\n".join(f"line_{index}" for index in range(100)))
+        gutter = page.evaluate("""async () => {
+          const editor = document.querySelector('#code-editor');
+          const lines = document.querySelector('.line-numbers');
+          const numbers = document.querySelector('#line-numbers-content');
+          editor.scrollTop = editor.scrollHeight;
+          await new Promise(requestAnimationFrame);
+          return {
+            overflow: getComputedStyle(lines).overflowY,
+            editorTop: editor.scrollTop,
+            gutterTop: lines.scrollTop,
+            gutterHeight: lines.clientHeight,
+            numberOffset: numbers.getBoundingClientRect().top - lines.getBoundingClientRect().top,
+            expectedOffset: editor.getBoundingClientRect().top - lines.getBoundingClientRect().top +
+              parseFloat(getComputedStyle(editor).paddingTop) - editor.scrollTop,
+          };
+        }""")
+        assert gutter["overflow"] == "hidden" and gutter["editorTop"] > 0 and gutter["gutterTop"] == 0, (
+            f"{name}: line number gutter should not have its own scrollbar: {gutter}")
+        assert abs(gutter["numberOffset"] - gutter["expectedOffset"]) <= 1, (
+            f"{name}: line numbers did not follow editor scrolling: {gutter}")
 
         if page.locator("#track").input_value() != "junior":
             page.locator("#track").select_option("junior")
@@ -212,6 +290,9 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
             run_status = page.evaluate("request('/api/run/status')")
             assert run_status["running"], (
                 f"{name}: graphics program exited before the window check: {run_status}")
+            if verify_window_focus:
+                _assert_foreground_window(pid)
+                print("window focus: PASS; pygame window is foreground", flush=True)
             print(f"graphics: RUNNING pid={pid} hold={graphics_hold_seconds}s", flush=True)
             page.wait_for_timeout(max(0, graphics_hold_seconds) * 1000)
             page.locator("#stop").click()
@@ -272,6 +353,10 @@ def main():
     allowed = {"chromium", "firefox", "chrome", "msedge"}
     if not browser_names or set(browser_names) - allowed:
         raise SystemExit("Поддерживаются только chromium, firefox, chrome и msedge.")
+    if args.verify_window_focus and os.name != "nt":
+        raise SystemExit("Проверка активного окна доступна только в Windows.")
+    if args.verify_window_focus:
+        args.verify_graphics = True
     try:
         widths = [int(value) for value in args.widths.split(",")]
     except ValueError:
@@ -289,12 +374,13 @@ def main():
         if args.url:
             url = args.url.rstrip("/")
         else:
-            process, url = _launch_helper(base / "learning")
+            process, url = _launch_helper(base / "learning", use_dummy_video=not args.verify_graphics)
         try:
             with sync_playwright() as playwright:
                 for browser_name in browser_names:
                     _smoke_browser(playwright, browser_name, url, package_path, widths,
-                                   args.screenshots_dir, args.verify_graphics, args.graphics_hold_seconds)
+                                   args.screenshots_dir, args.verify_graphics, args.verify_window_focus,
+                                   args.graphics_hold_seconds)
                 if args.verify_shutdown:
                     browser = playwright.chromium.launch(headless=True)
                     try:

@@ -124,6 +124,7 @@ function setActiveTab(view) {
 
 function renderProgress() {
   if (!state.progress) return;
+  $("workspace-path").textContent = state.progress.workspace_path || "Путь к папке недоступен.";
   const practiced = new Set(state.progress.practiced_skills || []);
   const mastered = new Set(state.progress.mastered_skills || []);
   const skills = new Map();
@@ -340,7 +341,12 @@ async function loadUnit(id, { focusTitle = true } = {}) {
 
 function renderLineNumbers() {
   const count = $("code-editor").value.split("\n").length;
-  $("line-numbers").textContent = Array.from({ length: count }, (_, index) => index + 1).join("\n");
+  $("line-numbers-content").textContent = Array.from({ length: count }, (_, index) => index + 1).join("\n");
+  syncLineNumbers();
+}
+
+function syncLineNumbers() {
+  $("line-numbers-content").style.transform = `translateY(-${$("code-editor").scrollTop}px)`;
 }
 
 async function loadCode({ managedLoading = false } = {}) {
@@ -1052,6 +1058,19 @@ async function exportActivity() {
   } catch (error) { $("activity-feedback").textContent = error.message; }
 }
 
+async function openWorkspaceFolder() {
+  const button = $("open-workspace");
+  button.disabled = true;
+  try {
+    const result = await request("/api/workspace/open", "POST", {});
+    $("workspace-feedback").textContent = `Открыта папка: ${result.path}`;
+  } catch (error) {
+    $("workspace-feedback").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function addActiveProjectToPortfolio() {
   try {
     await ensureProject();
@@ -1121,10 +1140,11 @@ $("track").addEventListener("change", async (event) => {
 $("calm-mode").addEventListener("change", (event) => setCalmMode(event.target.checked));
 $("activity-enabled").addEventListener("change", (event) => setActivityEnabled(event.target.checked));
 $("activity-export").addEventListener("click", exportActivity);
+$("open-workspace").addEventListener("click", openWorkspaceFolder);
 $("open").addEventListener("click", openCode);
 $("save-code").addEventListener("click", () => saveCode().catch((error) => showFeedback(error.message, "error")));
 $("code-editor").addEventListener("input", markCodeDirty);
-$("code-editor").addEventListener("scroll", () => { $("line-numbers").scrollTop = $("code-editor").scrollTop; });
+$("code-editor").addEventListener("scroll", syncLineNumbers);
 $("code-editor").addEventListener("keydown", (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
     event.preventDefault();

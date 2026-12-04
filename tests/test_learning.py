@@ -560,6 +560,46 @@ def test_learning_http_api_uses_token_and_origin(tmp_path):
         thread.join(timeout=2)
 
 
+def test_workspace_folder_endpoint_opens_only_the_current_workspace(tmp_path, monkeypatch):
+    workspace = LearningWorkspace(tmp_path / "учебная папка")
+    service = LearningService(workspace)
+    opened = []
+    monkeypatch.setattr("vcomputer.learning._open_workspace_folder", lambda folder: opened.append(Path(folder)))
+    server = __import__("http.server").server.ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    _, port = server.server_address
+    server.expected_host = f"127.0.0.1:{port}"
+    server.origin = f"http://{server.expected_host}"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        progress = urllib.request.Request(server.origin + "/api/progress",
+                                         headers={"X-VC-Token": service.token})
+        with urllib.request.urlopen(progress) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        assert data["workspace_path"] == str(workspace.root)
+
+        body = json.dumps({"path": str(tmp_path.parent)}).encode("utf-8")
+        headers = {"X-VC-Token": service.token, "Origin": server.origin,
+                   "Content-Type": "application/json"}
+        request = urllib.request.Request(server.origin + "/api/workspace/open", data=body, headers=headers)
+        with urllib.request.urlopen(request) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        assert result["path"] == str(workspace.root)
+        assert opened == [workspace.root]
+
+        unauthorized = urllib.request.Request(
+            server.origin + "/api/workspace/open", data=body,
+            headers={"Origin": server.origin, "Content-Type": "application/json"})
+        with pytest.raises(HTTPError) as error:
+            urllib.request.urlopen(unauthorized)
+        assert error.value.code == 403
+        assert opened == [workspace.root]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 def test_inspector_trace_captures_visible_memory_and_stays_bounded(tmp_path):
     data = bytearray(MEM_SIZE)
     data[VID_MODE] = MODE_GFX

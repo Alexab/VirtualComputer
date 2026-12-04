@@ -41,23 +41,31 @@
         <span id="progress-count" class="progress-count">0 / 0</span>
       </div>
       <nav id="units" class="unit-list"></nav>
-      <section class="skill-panel" aria-labelledby="skills-title">
-        <h3 id="skills-title">Карта навыков</h3>
-        <div id="skills" class="skill-list"></div>
-      </section>
+      <details class="sidebar-tools">
+        <summary>Навыки и статистика</summary>
+        <section class="skill-panel" aria-labelledby="skills-title">
+          <h3 id="skills-title">Карта навыков</h3>
+          <div id="skills" class="skill-list"></div>
+        </section>
+        <details class="activity-panel">
+          <summary>Статистика пилота</summary>
+          <p>По умолчанию выключена. При включении события остаются в этой учебной папке: открытые разделы, активное время видимой вкладки, подсказки, итоги проверок и запусков, достижения и первое изменение файла в этом сеансе. Оно фиксируется при ближайшем запуске или проверке; уже сохранённые до начала сеанса правки не считаются новыми. Код, вывод, имена и пути не записываются; время первой правки определяется приблизительно. Ничего не отправляется автоматически.</p>
+          <label class="activity-toggle"><input id="activity-enabled" type="checkbox"> Вести локальную статистику</label>
+          <p id="activity-summary" class="activity-summary" aria-live="polite"></p>
+          <button id="activity-export" class="button quiet" type="button" disabled>Экспортировать обезличенный журнал</button>
+          <div id="activity-feedback" class="feedback" role="status" aria-live="polite"></div>
+        </details>
+      </details>
       <details class="achievement-panel">
         <summary>Достижения <span id="achievement-count"></span></summary>
         <div id="achievements" class="achievement-list"></div>
       </details>
-      <details class="activity-panel">
-        <summary>Статистика пилота</summary>
-        <p>По умолчанию выключена. При включении события остаются в этой учебной папке: открытые разделы, активное время видимой вкладки, подсказки, итоги проверок и запусков, достижения и первое изменение файла в этом сеансе. Оно фиксируется при ближайшем запуске или проверке; уже сохранённые до начала сеанса правки не считаются новыми. Код, вывод, имена и пути не записываются; время первой правки определяется приблизительно. Ничего не отправляется автоматически.</p>
-        <label class="activity-toggle"><input id="activity-enabled" type="checkbox"> Вести локальную статистику</label>
-        <p id="activity-summary" class="activity-summary" aria-live="polite"></p>
-        <button id="activity-export" class="button quiet" type="button" disabled>Экспортировать обезличенный журнал</button>
-        <div id="activity-feedback" class="feedback" role="status" aria-live="polite"></div>
-      </details>
-      <div class="sidebar-note">Работы и прогресс хранятся в этой папке на компьютере.</div>
+      <div class="sidebar-note">
+        <span>Папка с работами и прогрессом</span>
+        <code id="workspace-path">Загружаю путь…</code>
+        <button id="open-workspace" class="button quiet" type="button">Открыть папку</button>
+        <div id="workspace-feedback" class="feedback" role="status" aria-live="polite"></div>
+      </div>
     </aside>
     <main id="main" class="main" tabindex="-1">
       <section id="welcome" class="welcome">
@@ -80,6 +88,11 @@
           <span id="check-prompt-text"></span>
         </div>
         <p id="check-changed" class="check-changed" hidden>Файл или условия задания изменились после проверки. Проверь решение ещё раз.</p>
+        <div id="content" class="lesson-content"></div>
+        <section id="hint-panel" class="hint-panel" hidden aria-label="Подсказки">
+          <div id="hint-list" class="hint-list"></div>
+          <button id="hint-button" class="button quiet" type="button">Показать подсказку</button>
+        </section>
         <section class="work-panel" aria-labelledby="work-title">
           <div class="work-heading">
             <div>
@@ -90,7 +103,7 @@
           </div>
           <p id="first-step" class="first-step"></p>
           <div class="editor-shell">
-            <pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre>
+            <div class="line-numbers" aria-hidden="true"><div id="line-numbers-content">1</div></div>
             <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Код программы main.py"></textarea>
           </div>
           <div id="save-state" class="save-state" aria-live="polite">Загружаю файл…</div>
@@ -121,11 +134,6 @@
             <pre class="output visible"><code id="diagnostics-extra"></code></pre>
           </details>
         </section>
-        <section id="hint-panel" class="hint-panel" hidden aria-label="Подсказки">
-          <div id="hint-list" class="hint-list"></div>
-          <button id="hint-button" class="button quiet" type="button">Показать подсказку</button>
-        </section>
-        <div id="content" class="lesson-content"></div>
         <section id="inspector" class="inspector-panel" hidden aria-labelledby="inspector-title">
           <div class="inspector-heading">
             <div>

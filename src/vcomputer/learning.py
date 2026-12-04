@@ -889,6 +889,7 @@ class LearningService:
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
                     elif path == "/api/progress":
                         progress = service.workspace.load_progress()
+                        progress["workspace_path"] = str(service.workspace.root)
                         progress["skill_names"] = service.workspace._catalog_data.get("skill_names", {})
                         progress["achievement_catalog"] = ACHIEVEMENTS
                         progress["activity_event_count"] = service.workspace.activity_journal.count()
@@ -970,6 +971,9 @@ class LearningService:
                         threading.Thread(target=self.server.shutdown, daemon=True).start()
                     elif path == "/api/activity/settings":
                         self._json(200, service.workspace.set_activity_enabled(payload.get("enabled")))
+                    elif path == "/api/workspace/open":
+                        _open_workspace_folder(service.workspace.root)
+                        self._json(200, {"path": str(service.workspace.root)})
                     elif path == "/api/activity":
                         action = payload.get("action")
                         fields = {key: payload.get(key) for key in ("screen", "unit_id", "track", "seconds", "outcome")
@@ -1108,6 +1112,24 @@ def _launch_idle(script):
             executable = str(pythonw)
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     subprocess.Popen([executable, "-m", "idlelib", str(script)], cwd=str(script.parent), **options)
+
+
+def _open_workspace_folder(folder):
+    """Open this learner's fixed workspace root in the platform file manager."""
+    folder = Path(folder).resolve()
+    try:
+        if os.name == "nt":
+            os.startfile(str(folder))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(folder)], cwd=str(folder),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        else:
+            subprocess.Popen(["xdg-open", str(folder)], cwd=str(folder),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise LearningError(f"Не удалось открыть папку с работами: {error}") from None
 
 
 def _open_editor(script, workspace_root):

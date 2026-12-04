@@ -122,6 +122,10 @@ def check_install(root):
     learning_source = (installed_package / "learn_ui" / "index.html").read_text(encoding="utf-8")
     learning_script = (installed_package / "learn_ui" / "app.js").read_text(encoding="utf-8")
     learning_styles = (installed_package / "learn_ui" / "styles.css").read_text(encoding="utf-8")
+    assert 'class="sidebar-tools"' in learning_source and 'id="workspace-path"' in learning_source
+    assert 'id="line-numbers-content"' in learning_source
+    assert '"/api/workspace/open"' in learning_script and "function syncLineNumbers()" in learning_script
+    assert "overflow: hidden" in learning_styles
     assert '<a class="skip-link" href="#main">' in learning_source
     assert '<h2 id="title" tabindex="-1">' in learning_source
     assert '$("title").focus({ preventScroll: true })' in learning_script
@@ -165,6 +169,10 @@ def check_installed_learning(python_exe, workspace):
                 origin + "/api/catalog?track=junior", headers=headers), timeout=10) as response:
             catalog = json.loads(response.read().decode("utf-8"))
         assert len(catalog["units"]) == 29
+        with urllib.request.urlopen(urllib.request.Request(
+                origin + "/api/progress", headers=headers), timeout=10) as response:
+            progress_data = json.loads(response.read().decode("utf-8"))
+        assert progress_data["workspace_path"] == str(workspace.resolve())
 
         def post(path, payload):
             request = urllib.request.Request(

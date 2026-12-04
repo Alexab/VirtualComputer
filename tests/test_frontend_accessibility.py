@@ -85,6 +85,37 @@ def test_first_tab_stop_skips_header_and_course_navigation():
     assert ".skip-link:focus-visible" in css
 
 
+def test_lesson_text_and_hints_precede_the_editor_and_actions():
+    parser = Elements()
+    parser.feed((UI / "index.html").read_text(encoding="utf-8"))
+    positions = {attrs.get("id"): index for index, (_, attrs) in enumerate(parser.items)
+                 if attrs.get("id")}
+    gutter = next(index for index, (_, attrs) in enumerate(parser.items)
+                  if "line-numbers" in attrs.get("class", "").split())
+    work = next(index for index, (_, attrs) in enumerate(parser.items)
+                if "work-panel" in attrs.get("class", "").split())
+    assert positions["content"] < positions["hint-panel"] < work
+    assert gutter < positions["code-editor"]
+    css = (UI / "styles.css").read_text(encoding="utf-8")
+    assert re.search(r"\.line-numbers\s*\{[^}]*overflow:\s*hidden", css)
+
+
+def test_skills_and_pilot_statistics_are_inside_a_secondary_sidebar_control():
+    parser = Elements()
+    parser.feed((UI / "index.html").read_text(encoding="utf-8"))
+    tags = [(tag, attrs) for tag, attrs in parser.items]
+    menu = next(index for index, (tag, attrs) in enumerate(tags)
+                if tag == "details" and "sidebar-tools" in attrs.get("class", "").split())
+    skills = next(index for index, (_, attrs) in enumerate(tags) if attrs.get("id") == "skills")
+    activity = next(index for index, (tag, attrs) in enumerate(tags)
+                    if tag == "details" and "activity-panel" in attrs.get("class", "").split())
+    export = next(index for index, (_, attrs) in enumerate(tags)
+                  if attrs.get("id") == "activity-export")
+    assert menu < skills < activity < export
+    assert any(attrs.get("id") == "open-workspace" for _, attrs in tags)
+    assert any(attrs.get("id") == "workspace-path" for _, attrs in tags)
+
+
 def _luminance(color):
     channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
     linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
