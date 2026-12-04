@@ -80,11 +80,31 @@ class PygameBackend:
         v = self.m.video
         self.view = View(v.width, v.height, self._screen_size, self.m.config.scale)
         self._make_window()
+        if os.name == "nt" and os.environ.get("VCOMPUTER_LAUNCHED_FROM_HELPER") == "1":
+            self._focus_from_helper()
         if self.m.config.fullscreen:
             self.toggle_fullscreen()
         pygame.key.set_repeat(400, 35)
         pygame.key.start_text_input()
         self.update_title()
+
+    def _focus_from_helper(self):
+        """Попросить Windows показать только что открытое учебное окно поверх браузера."""
+        try:
+            import ctypes
+            info = pygame.display.get_wm_info()
+            handle = info.get("window")
+            if handle:
+                user32 = ctypes.windll.user32
+                hwnd = ctypes.c_void_p(handle)
+                user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+                user32.FlashWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                user32.ShowWindow(hwnd, 5)
+                if not user32.SetForegroundWindow(hwnd):
+                    user32.FlashWindow(hwnd, 1)
+        except (AttributeError, OSError, pygame.error):
+            pass
 
     def _make_window(self):
         if self.view.fullscreen:

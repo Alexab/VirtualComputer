@@ -75,7 +75,7 @@ namespace VirtualComputer.Setup
         public SystemReport Analyze()
         {
             bool needNetwork = IsLite && string.IsNullOrEmpty(Options.Mirror);
-            Report = Analysis.Run(Payload, ProbePath, needNetwork, Log.Write);
+            Report = Analysis.Run(Payload, ProbePath, needNetwork, Options.Dir, Options.ArpKeyName, Log.Write);
             Log.Write(Report.Describe(IsLite));
             return Report;
         }
@@ -90,9 +90,11 @@ namespace VirtualComputer.Setup
                 ProgramDir = Options.Dir ?? (Report.Existing != null ? Report.ExistingDir : InstallPlan.DefaultProgramDir(Options.AllUsers)),
                 UserDir = Options.AllUsers ? null : Options.UserDir,
                 Desktop = Options.Desktop,
+                ArpKeyName = Options.ArpKeyName,
                 VsCode = Options.VsCode ? Report.VsCode : null,
                 StartMenuOverride = Options.StartMenu,
                 RegisterArp = !Options.NoArp,
+                Quiet = Options.Quiet,
             };
             if (Options.Mode == "existing")
             {

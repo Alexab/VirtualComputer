@@ -237,11 +237,46 @@ def cmd_learn(args):
         pc = _target_folder()
         folder = pc / "Обучение"
     try:
-        start_learning(folder, track=args.track, open_browser=not args.no_browser)
+        start_learning(folder, track=args.track, open_browser=not args.no_browser,
+                       launcher_ready=args.launcher_ready, desktop=args.desktop)
     except (LearningError, OSError, RuntimeError) as e:
         say(f"Не удалось запустить учебный помощник: {e}")
         return EXIT_CONFIG
     return EXIT_OK
+
+
+def cmd_desktop(args):
+    if not sys.platform.startswith("linux"):
+        say("Команда desktop install/remove предназначена для Linux.")
+        return EXIT_CONFIG
+    target = Path(args.file).expanduser().resolve() if args.file else Path.home() / ".local" / "share" / "applications" / "virtualcomputer-learn.desktop"
+    if args.action == "remove":
+        try:
+            target.unlink(missing_ok=True)
+            say(f"Ярлык удалён: {target}")
+            return EXIT_OK
+        except OSError as e:
+            say(f"Не удалось удалить ярлык: {e}")
+            return EXIT_CONFIG
+    workspace = Path(args.workspace).expanduser().resolve() if args.workspace else (_target_folder() / "Обучение").resolve()
+    def desktop_arg(value):
+        text = str(value).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+        return '"' + text + '"'
+    command = " ".join((desktop_arg(sys.executable), "-m", "vcomputer", "learn", "--desktop", desktop_arg(workspace)))
+    content = ("[Desktop Entry]\nType=Application\nName=Virtual Computer\n"
+               "Comment=Открыть учебный помощник и программы Python\n"
+               "Exec=" + command + "\nTerminal=false\nCategories=Education;Development;\n")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_suffix(target.suffix + ".tmp")
+        temp.write_text(content, encoding="utf-8")
+        temp.chmod(0o600)
+        os.replace(temp, target)
+        say(f"Ярлык создан: {target}")
+        return EXIT_OK
+    except OSError as e:
+        say(f"Не удалось установить ярлык: {e}")
+        return EXIT_CONFIG
 
 
 def _record_learning_check(task_id, script, project_root, result):
@@ -381,7 +416,15 @@ def build_parser():
     plearn.add_argument("folder", nargs="?", help="папка ученика (по умолчанию: Обучение рядом с компьютером)")
     plearn.add_argument("--track", choices=("junior", "adult"), help="маршрут: junior или adult")
     plearn.add_argument("--no-browser", action="store_true", help="не открывать браузер автоматически")
+    plearn.add_argument("--launcher-ready", action="store_true", help=argparse.SUPPRESS)
+    plearn.add_argument("--desktop", action="store_true", help="запуск для графического ярлыка Linux с повторным открытием страницы")
     plearn.set_defaults(func=cmd_learn)
+
+    pdesktop = sub.add_parser("desktop", help="установить или удалить ярлык Linux")
+    pdesktop.add_argument("action", choices=("install", "remove"))
+    pdesktop.add_argument("--workspace", help="папка работ для ярлыка")
+    pdesktop.add_argument("--file", help=argparse.SUPPRESS)
+    pdesktop.set_defaults(func=cmd_desktop)
 
     pcheck = sub.add_parser("check", help="проверить решение учебного задания")
     pcheck.add_argument("task_id", help="идентификатор задания, указанный в уроке")

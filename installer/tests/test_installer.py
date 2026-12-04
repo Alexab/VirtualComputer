@@ -8,6 +8,7 @@ Lite-тест качает ~60 МБ (или берёт из кэша %LOCALAPPDA
 """
 
 import json
+import hashlib
 import os
 import queue
 import re
@@ -38,6 +39,49 @@ def run_setup(exe, root, *extra):
             f"/startmenu={root / 'menu'}", "/noarp", f"/log={root / 'install.log'}", *extra]
     r = subprocess.run(args, timeout=900)
     return r.returncode
+
+
+def run_setup_registered(exe, root, *extra):
+    args = [str(exe), "/quiet", f"/dir={root / 'prog'}", f"/user={root / 'user'}",
+            f"/startmenu={root / 'menu'}", f"/log={root / 'install.log'}",
+            f"/arpkey={arp_key_name(root)}", *extra]
+    return subprocess.run(args, timeout=900).returncode
+
+
+def arp_key_name(root):
+    # Registry records from installer integration tests must never replace a real user's ARP entry.
+    digest = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
+    return f"VirtualComputer-QA-{digest}"
+
+
+def arp_install_location(key_name):
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{key_name}") as key:
+            return winreg.QueryValueEx(key, "InstallLocation")[0]
+    except FileNotFoundError:
+        return None
+
+
+def lock_file_exclusive(path):
+    """Keep a Windows file open without FILE_SHARE_DELETE, like a running Python DLL."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    create_file.restype = wintypes.HANDLE
+    handle = create_file(str(path), 0x80000000, 0, None, 3, 0x80, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+    return close_handle, handle
 
 
 def uninstall(root):
@@ -88,7 +132,8 @@ def check_install(root):
                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert help_result.returncode == 0 and "--track" in help_result.stdout, help_result.stderr
     links = list((root / "menu").rglob("*.lnk"))
-    assert len(links) >= 15 and len(links) == len(rec["shortcuts"])
+    assert len(links) == 1 and len(links) == len(rec["shortcuts"])
+    assert all(link.name == "Virtual Computer.lnk" for link in links)
     return rec
 
 
@@ -202,12 +247,18 @@ def _check_learning_entrypoint(python_exe, workspace, start):
 
 
 def check_launcher_learning(launcher_exe, python_exe, workspace):
-    """Проверить реальную команду launcher.exe learn без открытия браузера."""
+    """Проверить команду learn, завершая после проверки постоянный процесс трея."""
+    process = None
     def start(env, folder):
-        launched = subprocess.run([str(launcher_exe), "learn", str(folder)], cwd=folder,
-                                  env=env, timeout=30)
-        assert launched.returncode == 0
-    _check_learning_entrypoint(python_exe, workspace, start)
+        nonlocal process
+        process = subprocess.Popen([str(launcher_exe), "learn", str(folder)], cwd=folder, env=env)
+        return process
+    try:
+        _check_learning_entrypoint(python_exe, workspace, start)
+    finally:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            process.wait(timeout=10)
 
 
 def check_learning_shortcut(shortcut, python_exe, workspace):
@@ -221,7 +272,16 @@ def check_learning_shortcut(shortcut, python_exe, workspace):
             errors="replace", timeout=30,
         )
         assert launched.returncode == 0, launched.stderr or launched.stdout
-    _check_learning_entrypoint(python_exe, workspace, start)
+    try:
+        _check_learning_entrypoint(python_exe, workspace, start)
+    finally:
+        launcher = shortcut.parents[2] / "prog" / "launcher.exe"
+        launcher_path = str(launcher).replace("'", "''")
+        command = (f"$p = Get-Process -Name launcher -ErrorAction SilentlyContinue | "
+                   f"Where-Object {{ $_.Path -and $_.Path.Equals('{launcher_path}', "
+                   "[StringComparison]::OrdinalIgnoreCase) }}; $p | Stop-Process -Force -ErrorAction SilentlyContinue")
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                       timeout=10, check=False)
 
 
 def test_full_own_install_launch_uninstall(tmp_path):
@@ -254,7 +314,7 @@ def test_full_own_install_launch_uninstall(tmp_path):
     launcher_workspace = tmp_path / "user" / "Обучение через launcher"
     check_launcher_learning(tmp_path / "prog" / "launcher.exe", rec["python"], launcher_workspace)
     shortcut_workspace = tmp_path / "user" / "Обучение"
-    learning_link = tmp_path / "menu" / "Virtual Computer" / "Учебный помощник.lnk"
+    learning_link = tmp_path / "menu" / "Virtual Computer" / "Virtual Computer.lnk"
     assert str(learning_link) in rec["shortcuts"]
     check_learning_shortcut(learning_link, rec["python"], shortcut_workspace)
     assert uninstall(tmp_path) == 0
@@ -289,6 +349,49 @@ def test_not_empty_dir_is_refused(tmp_path):
     (tmp_path / "prog" / "keep.txt").write_text("моё")
     assert run_setup(installer("full"), tmp_path) == 1
     assert (tmp_path / "prog" / "keep.txt").read_text() == "моё"         # чужое не тронуто
+
+
+def test_install_record_finds_previous_install_without_arp(tmp_path):
+    exe = installer("full")
+    assert run_setup(exe, tmp_path) == 0
+    first = check_install(tmp_path)
+    assert first["registered_arp"] is False
+
+    # Старые версии могли остаться без ARP-записи. Установка по тому же /dir должна
+    # распознать собственный install.json и безопасно заменить свои файлы.
+    assert run_setup(exe, tmp_path) == 0
+    second = check_install(tmp_path)
+    assert second["registered_arp"] is False
+    assert uninstall(tmp_path) == 0
+
+
+def test_locked_upgrade_preserves_install_for_retry(tmp_path):
+    exe = installer("full")
+    default_arp_before = arp_install_location("VirtualComputer")
+    key_name = arp_key_name(tmp_path)
+    assert run_setup_registered(exe, tmp_path) == 0
+    dll = tmp_path / "prog" / "python" / "DLLs" / "libcrypto-3-x64.dll"
+    assert dll.is_file()
+    close_handle, handle = lock_file_exclusive(dll)
+    try:
+        try:
+            assert run_setup_registered(exe, tmp_path) == 1
+            record_path = tmp_path / "prog" / "install.json"
+            assert record_path.is_file()
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            shortcut = tmp_path / "menu" / "Virtual Computer" / "Virtual Computer.lnk"
+            assert shortcut.is_file()
+            assert Path(arp_install_location(key_name)) == tmp_path / "prog"
+            assert record["program_dir"] == str(tmp_path / "prog")
+        finally:
+            close_handle(handle)
+        assert run_setup_registered(exe, tmp_path) == 0
+        check_install(tmp_path)
+    finally:
+        if (tmp_path / "prog" / "uninstall.exe").is_file():
+            assert uninstall(tmp_path) == 0
+        assert arp_install_location("VirtualComputer") == default_arp_before
+        assert arp_install_location(key_name) is None
 
 
 @pytest.mark.skipif(os.environ.get("VC_TEST_LITE") != "1", reason="качает из интернета; VC_TEST_LITE=1")

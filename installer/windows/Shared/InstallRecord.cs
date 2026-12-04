@@ -13,7 +13,7 @@ namespace VirtualComputer.Setup
     internal sealed class InstallRecord
     {
         public const string FileName = "install.json";
-        public const string ArpKeyName = "VirtualComputer";
+        public const string DefaultArpKeyName = "VirtualComputer";
 
         public string Version = "";
         public string Mode = "own";              // own | existing
@@ -24,6 +24,7 @@ namespace VirtualComputer.Setup
         public string UserDir = "";              // пусто — «Документы\Virtual Computer» каждого пользователя
         public bool AllUsers;
         public bool RegisteredArp;
+        public string ArpKeyName = DefaultArpKeyName;
         public string StartMenuDir = "";
         public string VsCode = "";               // Code.exe, если ярлык VS Code создан
         public List<string> Shortcuts = new List<string>();
@@ -41,6 +42,7 @@ namespace VirtualComputer.Setup
                 { "version", Version }, { "mode", Mode }, { "program_dir", ProgramDir },
                 { "python", Python }, { "pythonw", Pythonw }, { "base_python", BasePython },
                 { "user_dir", UserDir }, { "all_users", AllUsers }, { "registered_arp", RegisteredArp },
+                { "arp_key_name", ArpKeyName },
                 { "start_menu_dir", StartMenuDir }, { "vscode", VsCode },
                 { "shortcuts", Shortcuts }, { "installed_at", InstalledAt },
             };
@@ -54,17 +56,27 @@ namespace VirtualComputer.Setup
             if (!File.Exists(path)) return null;
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
                 File.ReadAllText(path, Encoding.UTF8));
+            string recordedDir = Json.Str(d, "program_dir");
+            string python = Json.Str(d, "python");
+            string fullDir = Path.GetFullPath(programDir);
+            string fullPython = string.IsNullOrWhiteSpace(python) ? "" : Path.GetFullPath(python);
+            string prefix = fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (string.IsNullOrWhiteSpace(recordedDir) || !SameDirectory(recordedDir, fullDir) ||
+                string.IsNullOrWhiteSpace(fullPython) || !fullPython.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return null;
             var r = new InstallRecord
             {
                 Version = Json.Str(d, "version"),
                 Mode = Json.Str(d, "mode", "own"),
-                ProgramDir = programDir,
-                Python = Json.Str(d, "python"),
+                ProgramDir = fullDir,
+                Python = fullPython,
                 Pythonw = Json.Str(d, "pythonw"),
                 BasePython = Json.Str(d, "base_python"),
                 UserDir = Json.Str(d, "user_dir"),
                 AllUsers = Json.Bool(d, "all_users"),
                 RegisteredArp = Json.Bool(d, "registered_arp"),
+                ArpKeyName = Json.Str(d, "arp_key_name", DefaultArpKeyName),
                 StartMenuDir = Json.Str(d, "start_menu_dir"),
                 VsCode = Json.Str(d, "vscode"),
                 InstalledAt = Json.Str(d, "installed_at"),
@@ -73,6 +85,20 @@ namespace VirtualComputer.Setup
             if (d.TryGetValue("shortcuts", out list) && list is System.Collections.ArrayList)
                 foreach (var s in (System.Collections.ArrayList)list) r.Shortcuts.Add(Convert.ToString(s));
             return r;
+        }
+
+        static bool SameDirectory(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+            try
+            {
+                string a = Path.GetFullPath(left), b = Path.GetFullPath(right);
+                string rootA = Path.GetPathRoot(a), rootB = Path.GetPathRoot(b);
+                while (a.Length > rootA.Length && (a.EndsWith("\\") || a.EndsWith("/"))) a = a.Substring(0, a.Length - 1);
+                while (b.Length > rootB.Length && (b.EndsWith("\\") || b.EndsWith("/"))) b = b.Substring(0, b.Length - 1);
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
         }
 
         /// <summary>Папка с работами пользователя: своя из install.json или «Документы\Virtual Computer».</summary>

@@ -3,9 +3,11 @@
 const token = document.querySelector('meta[name="vc-token"]').content;
 const $ = (id) => document.getElementById(id);
 const state = { track: "junior", units: [], active: null, timer: null, progress: null, hints: [], hintsUsed: 0,
+  routeLoading: false,
   view: "learn", inspectorRunId: null, inspectorLastFrame: -1, inspectorFrame: null,
   inspectorSnapshots: [], inspectorAuto: true, selectedCell: null, portfolio: [],
-  activityScreen: null, activityLastTick: null, activityElapsedMs: 0, activityQueue: Promise.resolve(),
+  codeHash: null, codeDirty: false, codeLoading: false, codeConflict: false, inputHistory: [],
+  activityScreen: null, activityLastTick: null, activityElapsedMs: 0, activityQueue: Promise.resolve(), offline: false,
   activityRunContext: null };
 
 function setCalmMode(enabled) {
@@ -17,6 +19,28 @@ function setCalmMode(enabled) {
 try { setCalmMode(localStorage.getItem("vcomputer-calm-mode") === "true"); }
 catch (_) { setCalmMode(false); }
 
+function markServiceOffline() {
+  if (state.offline) return;
+  state.offline = true;
+  if (state.timer) window.clearTimeout(state.timer);
+  state.timer = null;
+  const panel = $("service-offline");
+  panel.hidden = false;
+  for (const element of document.body.children) {
+    if (element !== panel) element.inert = true;
+  }
+  $("service-offline-heading").focus();
+}
+
+async function localFetch(path, options) {
+  if (state.offline) throw new Error("Учебный помощник остановлен.");
+  try { return await fetch(path, options); }
+  catch (error) {
+    markServiceOffline();
+    throw error;
+  }
+}
+
 async function request(path, method = "GET", body = undefined) {
   const headers = { "X-VC-Token": token };
   const options = { method, headers, cache: "no-store" };
@@ -24,14 +48,14 @@ async function request(path, method = "GET", body = undefined) {
     headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(path, options);
+  const response = await localFetch(path, options);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
   return data;
 }
 
 async function requestBlob(path, body) {
-  const response = await fetch(path, { method: "POST", cache: "no-store",
+  const response = await localFetch(path, { method: "POST", cache: "no-store",
     headers: { "X-VC-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!response.ok) {
     let message = `Ошибка ${response.status}`;
@@ -48,6 +72,7 @@ function showFeedback(message, kind = "") {
 }
 
 function showError(message) {
+  if (state.offline) return;
   const box = $("global-error");
   box.textContent = message;
   box.hidden = false;
@@ -72,6 +97,7 @@ function renderUnits() {
     const button = document.createElement("button");
     button.className = `unit-button${unit.completed ? " done" : ""}${unit.mastered ? " mastered" : ""}`;
     button.type = "button";
+    button.disabled = state.codeLoading || state.routeLoading;
     button.setAttribute("aria-current", unit.id === state.active ? "step" : "false");
     const number = document.createElement("span");
     number.className = "unit-number";
@@ -149,8 +175,8 @@ function formatActivityTime(seconds) {
 }
 
 function sendActivity(action, fields, keepalive = false) {
-  if (!state.progress || !state.progress.activity_enabled) return Promise.resolve(false);
-  state.activityQueue = state.activityQueue.catch(() => false).then(() => fetch("/api/activity", {
+  if (state.offline || !state.progress || !state.progress.activity_enabled) return Promise.resolve(false);
+  state.activityQueue = state.activityQueue.catch(() => false).then(() => localFetch("/api/activity", {
     method: "POST", cache: "no-store", keepalive,
     headers: { "X-VC-Token": token, "Content-Type": "application/json" },
     body: JSON.stringify({ action, ...fields }),
@@ -230,19 +256,30 @@ function renderHints() {
   $("hint-button").textContent = `Показать подсказку ${state.hintsUsed + 1}`;
 }
 
-async function loadRoute({ focusTitle = true } = {}) {
-  const data = await request(`/api/catalog?track=${encodeURIComponent(state.track)}`);
-  state.units = data.units;
-  renderUnits();
-  renderProgress();
-  if (state.active && !state.units.some((unit) => unit.id === state.active)) state.active = null;
-  if (state.active) await loadUnit(state.active, { focusTitle });
-  else if (state.units.length) await loadUnit(state.units[0].id, { focusTitle });
+async function loadRoute({ focusTitle = true, managedLoading = false } = {}) {
+  if (!managedLoading) setRouteLoading(true);
+  try {
+    const data = await request(`/api/catalog?track=${encodeURIComponent(state.track)}`);
+    state.units = data.units;
+    renderUnits();
+    renderProgress();
+    if (state.active && !state.units.some((unit) => unit.id === state.active)) state.active = null;
+    if (state.active) await loadUnit(state.active, { focusTitle });
+    else if (state.units.length) await loadUnit(state.units[0].id, { focusTitle });
+  } finally {
+    if (!managedLoading) setRouteLoading(false);
+  }
 }
 
 async function loadUnit(id, { focusTitle = true } = {}) {
   try {
+    if (state.codeDirty && id !== state.active) {
+      const saved = await saveCode();
+      if (!saved) return;
+    }
     state.active = id;
+    setCodeLoading(true);
+    $("save-state").textContent = "Загружаю урок…";
     const unit = await request(`/api/unit?id=${encodeURIComponent(id)}&track=${encodeURIComponent(state.track)}`);
     setActiveTab("learn");
     trackActivityScreen("lesson", unit.id, true);
@@ -257,6 +294,7 @@ async function loadUnit(id, { focusTitle = true } = {}) {
     $("duration").textContent = `${unit.duration_minutes} мин`;
     $("objective").textContent = `Цель: ${unit.objective}`;
     $("track-intro").textContent = unit.intro;
+    $("first-step").textContent = unit.first_step || unit.intro || "Измени main.py и запусти программу.";
     const isTransfer = unit.check_level === "transfer";
     $("check-prompt-label").textContent = isTransfer ? "НОВАЯ ЗАДАЧА · ПОДТВЕРЖДЕНИЕ НАВЫКА" : "";
     $("check-prompt-label").hidden = !isTransfer || !unit.check_prompt;
@@ -287,11 +325,120 @@ async function loadUnit(id, { focusTitle = true } = {}) {
     $("portfolio-add").dataset.description = unit.objective;
     $("portfolio-add").dataset.skills = (unit.skills || []).join(", ");
     $("project-path").textContent = unit.project ? unit.project.path : "Проект создастся при первом действии";
-    showFeedback(unit.project ? "Продолжи с сохранённой работы." : "Сначала открой код или запусти заготовку.");
+    showFeedback(unit.result_location || "Сохрани код и нажми «Запустить». Графические программы откроют окно компьютера; print() появится в выводе ниже.");
     $("output").classList.remove("visible");
+    $("diagnostics-more").hidden = true;
+    $("diagnostics-more").open = false;
+    $("conflict-panel").hidden = true;
+    $("program-input-form").hidden = true;
+    await loadCode({ managedLoading: true });
     renderUnits();
     if (focusTitle) $("title").focus({ preventScroll: true });
   } catch (error) { showError(error.message); }
+  finally { setCodeLoading(false); }
+}
+
+function renderLineNumbers() {
+  const count = $("code-editor").value.split("\n").length;
+  $("line-numbers").textContent = Array.from({ length: count }, (_, index) => index + 1).join("\n");
+}
+
+async function loadCode({ managedLoading = false } = {}) {
+  if (!managedLoading) {
+    setCodeLoading(true);
+    $("save-state").textContent = "Загружаю файл…";
+  }
+  try {
+    const data = await request(`/api/code?id=${encodeURIComponent(state.active)}&track=${encodeURIComponent(state.track)}`);
+    $("code-editor").value = data.content;
+    $("project-path").textContent = data.script;
+    state.projectScript = data.script;
+    state.codeHash = data.sha256;
+    state.codeDirty = false;
+    state.codeConflict = false;
+    $("save-code").disabled = true;
+    $("save-state").textContent = "Сохранено";
+    $("save-state").classList.remove("dirty");
+    $("conflict-panel").hidden = true;
+    renderLineNumbers();
+  } finally {
+    if (!managedLoading) setCodeLoading(false);
+  }
+}
+
+async function saveCode() {
+  if (!state.codeDirty) {
+    if (state.codeHash && state.active) {
+      const current = await request(`/api/code?id=${encodeURIComponent(state.active)}&track=${encodeURIComponent(state.track)}`);
+      if (current.sha256 !== state.codeHash) {
+        $("code-editor").value = current.content;
+        state.codeHash = current.sha256;
+        state.projectScript = current.script;
+        $("project-path").textContent = current.script;
+        renderLineNumbers();
+        showFeedback("Файл изменился во внешнем редакторе. Загружена актуальная версия.", "success");
+      }
+    }
+    return true;
+  }
+  if (state.codeConflict) return false;
+  const response = await localFetch("/api/code/save", { method: "POST", cache: "no-store",
+    headers: { "X-VC-Token": token, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: state.active, track: state.track, content: $("code-editor").value,
+      expected_sha256: state.codeHash }) });
+  const data = await response.json();
+  if (response.status === 409) {
+    state.codeConflict = true;
+    $("conflict-panel").hidden = false;
+    $("save-state").textContent = "Конфликт: файл изменился во внешнем редакторе";
+    showFeedback("Изменения не сохранены. Выбери версию файла или начни новую попытку.", "error");
+    return false;
+  }
+  if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
+  state.codeHash = data.sha256;
+  state.codeDirty = false;
+  state.codeConflict = false;
+  $("save-code").disabled = true;
+  $("save-state").textContent = "Сохранено";
+  $("save-state").classList.remove("dirty");
+  $("conflict-panel").hidden = true;
+  return true;
+}
+
+function markCodeDirty() {
+  if (state.codeLoading) return;
+  state.codeDirty = true;
+  $("save-code").disabled = false;
+  $("save-state").textContent = "Есть несохранённые изменения";
+  $("save-state").classList.add("dirty");
+  renderLineNumbers();
+}
+
+function setCodeLoading(loading) {
+  state.codeLoading = loading;
+  $("code-editor").disabled = loading;
+  $("track").disabled = loading || state.routeLoading;
+  $("save-code").disabled = loading || !state.codeDirty;
+  for (const id of ["open", "run", "check", "fresh", "portfolio-add", "reload-code", "save-as-attempt"]) {
+    const button = $(id);
+    if (button) button.disabled = loading || state.routeLoading || (id === "check" && button.hidden);
+  }
+  document.querySelectorAll(".unit-button").forEach((button) => {
+    button.disabled = loading || state.routeLoading;
+  });
+}
+
+function setRouteLoading(loading) {
+  state.routeLoading = loading;
+  $("track").disabled = loading || state.codeLoading;
+  $("units").setAttribute("aria-busy", String(loading));
+  for (const id of ["open", "run", "check", "fresh", "portfolio-add", "reload-code", "save-as-attempt"]) {
+    const button = $(id);
+    if (button) button.disabled = loading || state.codeLoading || (id === "check" && button.hidden);
+  }
+  document.querySelectorAll(".unit-button").forEach((button) => {
+    button.disabled = loading || state.codeLoading;
+  });
 }
 
 async function ensureProject() {
@@ -304,6 +451,7 @@ async function ensureProject() {
 
 async function openCode() {
   try {
+    if (!await saveCode()) return;
     await ensureProject();
     await request("/api/open", "POST", { id: state.active, track: state.track });
     showFeedback("Файл main.py открыт в редакторе.", "success");
@@ -531,7 +679,7 @@ async function pollRun() {
     const status = await request("/api/run/status");
     await loadInspector();
     $("output").classList.add("visible");
-    const outputText = `${status.truncated ? "… начало вывода сокращено после 1 МиБ …\n" : ""}${escapeText(status.output)}` || "Программа запущена. Результат появится здесь.";
+    const outputText = `${status.truncated ? "… начало вывода сокращено после 1 МиБ …\n" : ""}${escapeText(status.output)}${state.inputHistory.length ? `\n${state.inputHistory.join("\n")}` : ""}` || "Программа запущена. Графический результат появится в окне Virtual Computer; print() будет показан здесь.";
     $("output").querySelector("code").textContent = outputText;
     $("portfolio-run-output").classList.toggle("visible", state.view === "portfolio" || Boolean(status.output));
     $("portfolio-run-output").querySelector("code").textContent = outputText;
@@ -540,6 +688,7 @@ async function pollRun() {
     $("run").disabled = status.running;
     if (status.running) state.timer = window.setTimeout(pollRun, 400);
     else {
+      $("program-input-form").hidden = true;
       if (state.activityRunContext) {
         const context = state.activityRunContext;
         state.activityRunContext = null;
@@ -561,10 +710,13 @@ async function pollRun() {
 
 async function runCode() {
   try {
+    if (!await saveCode()) return;
     await ensureProject();
+    state.inputHistory = [];
     state.inspectorAuto = true;
     const result = await request("/api/run", "POST", { id: state.active, track: state.track,
       inspector: $("enable-inspector").checked });
+    $("diagnostics-more").hidden = true;
     state.progress.activity_event_count = result.activity_event_count ?? state.progress.activity_event_count;
     if (state.progress.activity_enabled) {
       state.activityRunContext = { screen: "lesson", unit_id: state.active, track: state.track };
@@ -575,6 +727,7 @@ async function runCode() {
     showFeedback(`Запущен файл ${result.path}`);
     $("run").disabled = true;
     $("stop").disabled = false;
+    $("program-input-form").hidden = false;
     pollRun();
   } catch (error) { showFeedback(error.message, "error"); }
 }
@@ -585,25 +738,56 @@ async function stopCode() {
     showFeedback(result.stopped ? "Программа остановлена." : "Программа уже завершилась.");
     if (state.timer) window.clearTimeout(state.timer);
     state.timer = null;
+    $("program-input-form").hidden = true;
     pollRun();
   } catch (error) { showFeedback(error.message, "error"); }
 }
 
 async function checkTask() {
   try {
+    if (!await saveCode()) return;
     await ensureProject();
     showFeedback("Проверяю сохранённый файл…");
     const result = await request("/api/check", "POST", { id: state.active, track: state.track });
     await loadRouteKeepingUnit();
+    $("diagnostics-more").hidden = true;
     state.progress = await request("/api/progress");
     renderUnits();
     renderProgress();
     showFeedback(result.message, result.passed ? "success" : "error");
-    if (result.details) {
+    if (result.diagnostics && result.diagnostics.length) {
+      renderDiagnostics(result);
+    } else if (result.details) {
       $("output").classList.add("visible");
       $("output").querySelector("code").textContent = result.details;
+    } else {
+      $("output").classList.remove("visible");
     }
   } catch (error) { showFeedback(error.message, "error"); }
+}
+
+function renderDiagnostics(result) {
+  const code = $("output").querySelector("code");
+  const total = result.total_mismatches ?? result.diagnostics.length;
+  const visible = result.diagnostics.slice(0, 8);
+  const extra = result.diagnostics.slice(8);
+  const format = (items) => {
+    let group = null;
+    const lines = [];
+    items.forEach((item) => {
+      const current = item.group || "Проверка";
+      if (current !== group) { group = current; lines.push("", `${group}:`); }
+      lines.push(`  • ${[item.location, item.expected && `ожидалось ${item.expected}`,
+        item.actual && `получено ${item.actual}`, item.message].filter(Boolean).join(" — ")}`);
+    });
+    return lines.join("\n").trim();
+  };
+  code.textContent = `Найдено расхождений: ${total}.\n\n${format(visible)}`;
+  $("diagnostics-more").hidden = !extra.length;
+  $("diagnostics-more").open = false;
+  $("diagnostics-extra").textContent = format(extra) +
+    (total > result.diagnostics.length ? `\n\n… ещё ${total - result.diagnostics.length} расхождений не показано.` : "");
+  $("output").classList.add("visible");
 }
 
 async function loadRouteKeepingUnit() {
@@ -614,11 +798,24 @@ async function loadRouteKeepingUnit() {
 
 async function newAttempt() {
   try {
+    if (state.codeDirty && !await saveCode()) return;
     const result = await request("/api/new-attempt", "POST", { id: state.active, track: state.track });
     $("project-path").textContent = result.path;
     state.projectScript = result.script;
     $("output").classList.remove("visible");
+    await loadCode();
     showFeedback("Создана новая попытка. Предыдущая работа сохранена.", "success");
+  } catch (error) { showFeedback(error.message, "error"); }
+}
+
+async function submitProgramInput(event) {
+  event.preventDefault();
+  try {
+    const value = $("program-input").value;
+    await request("/api/run/input", "POST", { value });
+    state.inputHistory.push(`> ${value}`);
+    $("program-input").value = "";
+    $("program-input").focus();
   } catch (error) { showFeedback(error.message, "error"); }
 }
 
@@ -907,17 +1104,54 @@ async function uploadPreview(projectId, file) {
 }
 
 $("track").addEventListener("change", async (event) => {
+  const requestedTrack = event.target.value;
+  setRouteLoading(true);
   try {
-    state.track = event.target.value;
+    if (state.codeDirty && !await saveCode()) {
+      event.target.value = state.track;
+      return;
+    }
+    state.track = requestedTrack;
     await request("/api/track", "POST", { track: state.track });
     state.active = null;
-    await loadRoute();
+    await loadRoute({ managedLoading: true });
   } catch (error) { showError(error.message); }
+  finally { setRouteLoading(false); }
 });
 $("calm-mode").addEventListener("change", (event) => setCalmMode(event.target.checked));
 $("activity-enabled").addEventListener("change", (event) => setActivityEnabled(event.target.checked));
 $("activity-export").addEventListener("click", exportActivity);
 $("open").addEventListener("click", openCode);
+$("save-code").addEventListener("click", () => saveCode().catch((error) => showFeedback(error.message, "error")));
+$("code-editor").addEventListener("input", markCodeDirty);
+$("code-editor").addEventListener("scroll", () => { $("line-numbers").scrollTop = $("code-editor").scrollTop; });
+$("code-editor").addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    saveCode().catch((error) => showFeedback(error.message, "error"));
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    const editor = event.currentTarget;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    editor.setRangeText("    ", start, end, "end");
+    markCodeDirty();
+  }
+});
+$("program-input-form").addEventListener("submit", submitProgramInput);
+$("reload-code").addEventListener("click", () => loadCode().catch((error) => showFeedback(error.message, "error")));
+$("save-as-attempt").addEventListener("click", async () => {
+  try {
+    const draft = $("code-editor").value;
+    const result = await request("/api/new-attempt", "POST", { id: state.active, track: state.track });
+    await loadCode();
+    $("code-editor").value = draft;
+    markCodeDirty();
+    if (!await saveCode()) return;
+    $("project-path").textContent = result.path;
+    showFeedback("Текст сохранён в новой попытке; исходный файл оставлен без изменений.", "success");
+  } catch (error) { showFeedback(error.message, "error"); }
+});
 $("run").addEventListener("click", runCode);
 $("stop").addEventListener("click", stopCode);
 $("check").addEventListener("click", checkTask);
@@ -962,6 +1196,9 @@ $("create-project-form").addEventListener("submit", async (event) => {
   } catch (error) { setPortfolioMessage(error.message, "error"); }
 });
 $("import-project-file").addEventListener("change", (event) => importProjectFile(event.target.files[0]));
+window.addEventListener("beforeunload", (event) => {
+  if (state.codeDirty) { event.preventDefault(); event.returnValue = ""; }
+});
 
 (async () => {
   try {

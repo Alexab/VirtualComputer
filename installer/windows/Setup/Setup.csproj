@@ -42,6 +42,7 @@
     <Compile Include="$(ShareDir)Proc.cs" Link="Shared\Proc.cs" />
     <Compile Include="$(ShareDir)UserData.cs" Link="Shared\UserData.cs" />
     <Compile Include="$(ShareDir)Uninstaller.cs" Link="Shared\Uninstaller.cs" />
+    <Compile Include="$(ShareDir)LearnTrayControl.cs" Link="Shared\LearnTrayControl.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(PayloadZip)" Condition="'$(PayloadZip)' != ''">

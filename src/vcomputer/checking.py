@@ -334,6 +334,72 @@ def _evaluate(check, report, memory, project):
     raise LearningError(f"Для типа проверки {kind!r} пока нет реализации.")
 
 
+def _diagnostics(check, report, memory, project, detail):
+    """Структурированные сообщения для интерфейса; limit сохраняется отдельно."""
+    kind = check.get("kind")
+    rows = []
+
+    def add(group, location, expected, actual):
+        rows.append({"group": group, "location": str(location),
+                     "expected": str(expected), "actual": str(actual)})
+
+    if kind == "pixel_set" and report.get("mode") == MODE_GFX:
+        width, height = int(report.get("width", 0)), int(report.get("height", 0))
+        for x, y, expected in check.get("pixels", []):
+            x, y, expected = int(x), int(y), int(expected)
+            address = VIDEO0 + y * width + x
+            actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
+            if actual != expected:
+                add("Цветные точки спрайта", f"({x}, {y})", f"цвет {expected}", f"цвет {actual}")
+        for x, y in check.get("empty_pixels", []):
+            x, y = int(x), int(y)
+            address = VIDEO0 + y * width + x
+            actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
+            if actual != 0:
+                add("Прозрачный фон", f"({x}, {y})", "прозрачность (цвет 0)", f"цвет {actual}")
+    elif kind == "pixel_frames":
+        import base64
+        snapshots = report.get("frame_snapshots", {})
+        for item in check.get("frames", []):
+            snap = snapshots.get(str(item["frame"]))
+            if not snap:
+                add("Кадры анимации", f"кадр {item['frame']}", "снимок кадра", "снимок отсутствует")
+                continue
+            try:
+                pixels = base64.b64decode(snap["pixels"], validate=True)
+            except (ValueError, KeyError):
+                add("Кадры анимации", f"кадр {item['frame']}", "корректный снимок", "снимок повреждён")
+                continue
+            width, height = int(snap["width"]), int(snap["height"])
+            x, y, wanted = int(item["x"]), int(item["y"]), int(item["color"])
+            actual = pixels[y * width + x] if snap.get("mode") == MODE_GFX and 0 <= x < width and 0 <= y < height else None
+            if "page" in item and snap.get("show_page") != int(item["page"]):
+                add("Страница экрана", f"кадр {item['frame']}", f"страница {item['page']}", f"страница {snap.get('show_page')}")
+            if actual != wanted:
+                add("Кадры анимации", f"кадр {item['frame']}, точка ({x}, {y})", f"цвет {wanted}", f"цвет {actual}")
+            for px, py in item.get("empty_pixels", []):
+                px, py = int(px), int(py)
+                actual_empty = pixels[py * width + px] if snap.get("mode") == MODE_GFX and 0 <= px < width and 0 <= py < height else None
+                if actual_empty != 0:
+                    add("Очистка следов", f"кадр {item['frame']}, точка ({px}, {py})", "цвет 0", f"цвет {actual_empty}")
+    elif kind == "sound_register":
+        base = SND_CH + 16 * int(check.get("channel", 0))
+        actual = {"frequency": _read_u16(memory, base), "wave": memory[base + 3],
+                  "duration": _read_u16(memory, base + 6), "control": memory[base + 5]}
+        names = {"frequency": "частота", "wave": "форма волны", "duration": "длительность", "control": "управление"}
+        for name, wanted in check.items():
+            if name in actual and actual[name] != int(wanted):
+                add("Звуковой регистр", names[name], wanted, actual[name])
+    elif kind == "function_returns":
+        observed = report.get("function_results", {}).get(check.get("name"), [])
+        for index, (actual, wanted) in enumerate(zip(observed, check.get("calls", [])), 1):
+            if actual.get("value") != wanted.get("expected") or actual.get("error"):
+                add("Результат функции", f"вызов {index}", wanted.get("expected"), actual.get("value"))
+    if not rows and detail:
+        rows.append({"group": "Результат проверки", "location": "", "expected": "", "actual": detail})
+    return rows[:50], len(rows)
+
+
 def check_task(task_id, script, project_root, timeout=15):
     checks = _check_catalog()
     check = checks.get(task_id)
@@ -386,7 +452,8 @@ def check_task(task_id, script, project_root, timeout=15):
         env.pop("VCOMPUTER_EXIT", None)
         kwargs = {}
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) |
+                                        getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
             kwargs["start_new_session"] = True
         proc = subprocess.Popen(command, cwd=str(project), env=env, stdin=subprocess.PIPE,
@@ -443,11 +510,14 @@ def check_task(task_id, script, project_root, timeout=15):
             return {"passed": False, "code": 1, "message": "Программа не завершилась в пределах отведённых кадров.",
                     "details": f"Предел: {report.get('max_frames')} кадров."}
         passed, detail = _evaluate(check, report, memory, project)
+        diagnostics, total_mismatches = _diagnostics(check, report, memory, project, detail)
         return {
             "passed": passed,
             "code": 0 if passed else 1,
             "message": check.get("success", "Задание выполнено.") if passed else "Пока не получилось выполнить все условия.",
             "details": detail,
+            "diagnostics": diagnostics,
+            "total_mismatches": total_mismatches,
             "task_id": task_id,
             "returncode": proc.returncode,
             "frames": report.get("frames", 0),

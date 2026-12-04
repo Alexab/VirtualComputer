@@ -9,6 +9,13 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <section id="service-offline" class="service-offline" hidden role="alertdialog" aria-modal="true" aria-labelledby="service-offline-heading" aria-describedby="service-offline-message">
+    <div class="service-offline-card">
+      <p class="eyebrow">VIRTUAL COMPUTER</p>
+      <h2 id="service-offline-heading" tabindex="-1">Учебный помощник остановлен</h2>
+      <p id="service-offline-message">Эта вкладка больше не связана с помощником. Чтобы продолжить, запустите «Учебный помощник» из меню «Пуск» или снова выполните команду <code>vcomputer learn</code>. Эту вкладку можно закрыть.</p>
+    </div>
+  </section>
   <a class="skip-link" href="#main">Перейти к основному содержимому</a>
   <header class="topbar">
     <div>
@@ -73,31 +80,52 @@
           <span id="check-prompt-text"></span>
         </div>
         <p id="check-changed" class="check-changed" hidden>Файл или условия задания изменились после проверки. Проверь решение ещё раз.</p>
+        <section class="work-panel" aria-labelledby="work-title">
+          <div class="work-heading">
+            <div>
+              <p class="eyebrow">ТВОЯ РАБОТА</p>
+              <h3 id="work-title">Измени код и запусти</h3>
+            </div>
+            <span id="project-path" class="project-path"></span>
+          </div>
+          <p id="first-step" class="first-step"></p>
+          <div class="editor-shell">
+            <pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre>
+            <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Код программы main.py"></textarea>
+          </div>
+          <div id="save-state" class="save-state" aria-live="polite">Загружаю файл…</div>
+          <div class="actions">
+            <button id="save-code" class="button" type="button" disabled>Сохранить код</button>
+            <button id="open" class="button quiet" type="button">Открыть во внешнем редакторе</button>
+            <button id="run" class="button primary" type="button">Запустить</button>
+            <button id="stop" class="button quiet" type="button" disabled>Остановить</button>
+            <button id="check" class="button check" type="button" hidden>Проверить задание</button>
+            <button id="fresh" class="button quiet" type="button">Новая попытка</button>
+            <button id="portfolio-add" class="button quiet" type="button">Сохранить в портфолио</button>
+          </div>
+          <form id="program-input-form" class="program-input" hidden>
+            <label for="program-input">Ответ программе</label>
+            <input id="program-input" maxlength="4096" autocomplete="off">
+            <button class="button" type="submit">Отправить</button>
+          </form>
+          <div id="conflict-panel" class="conflict-panel" hidden>
+            <p>Файл изменился во внешнем редакторе. Текущий текст пока не сохранён.</p>
+            <button id="reload-code" class="button" type="button">Загрузить версию из файла</button>
+            <button id="save-as-attempt" class="button" type="button">Сохранить текст новой попыткой</button>
+          </div>
+          <label class="inspector-toggle"><input id="enable-inspector" type="checkbox"> Записывать снимки для инспектора в следующем запуске</label>
+          <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+          <pre id="output" class="output" aria-label="Результат программы"><code></code></pre>
+          <details id="diagnostics-more" class="diagnostics-more" hidden>
+            <summary>Показать остальные расхождения</summary>
+            <pre class="output visible"><code id="diagnostics-extra"></code></pre>
+          </details>
+        </section>
         <section id="hint-panel" class="hint-panel" hidden aria-label="Подсказки">
           <div id="hint-list" class="hint-list"></div>
           <button id="hint-button" class="button quiet" type="button">Показать подсказку</button>
         </section>
         <div id="content" class="lesson-content"></div>
-        <section class="work-panel" aria-labelledby="work-title">
-          <div class="work-heading">
-            <div>
-              <p class="eyebrow">ТВОЯ РАБОТА</p>
-              <h3 id="work-title">Открой код и попробуй</h3>
-            </div>
-            <span id="project-path" class="project-path"></span>
-          </div>
-          <div class="actions">
-            <button id="open" class="button primary">Открыть код</button>
-            <button id="run" class="button">Запустить</button>
-            <button id="stop" class="button quiet" disabled>Остановить</button>
-            <button id="check" class="button check" hidden>Проверить задание</button>
-            <button id="fresh" class="button quiet">Новая попытка</button>
-            <button id="portfolio-add" class="button quiet">Сохранить в портфолио</button>
-          </div>
-          <label class="inspector-toggle"><input id="enable-inspector" type="checkbox"> Записывать снимки для инспектора в следующем запуске</label>
-          <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
-          <pre id="output" class="output" aria-label="Вывод программы"><code></code></pre>
-        </section>
         <section id="inspector" class="inspector-panel" hidden aria-labelledby="inspector-title">
           <div class="inspector-heading">
             <div>

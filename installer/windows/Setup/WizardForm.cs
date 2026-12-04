@@ -33,7 +33,7 @@ namespace VirtualComputer.Setup
         RadioButton rbOwn, rbExisting;
         ComboBox cbPython;
         TextBox tbDir, tbUser;
-        CheckBox chkAllUsers, chkDesktop, chkVsCode, chkLaunch;
+        CheckBox chkAllUsers, chkDesktop, chkLaunch;
         ProgressBar bar;
         Label stage;
         TextBox logBox;
@@ -184,7 +184,7 @@ namespace VirtualComputer.Setup
                     break;
                 case 5:
                     if (chkLaunch != null && chkLaunch.Checked && s.Installed != null)
-                        TryStart(s.Installed.LauncherExe, "run");
+                        TryStart(s.Installed.LauncherExe, "learn");
                     Close();
                     break;
             }
@@ -334,11 +334,6 @@ namespace VirtualComputer.Setup
 
             chkAllUsers = Below(Place(new CheckBox { Text = "Для всех пользователей компьютера (нужны права администратора)", AutoSize = true, Checked = allUsers }, 0, 0), tbUser, 16);
             chkDesktop = Below(Place(new CheckBox { Text = "Значок на рабочем столе", AutoSize = true, Checked = s.Options.Desktop }, 0, 0), chkAllUsers, 6);
-            chkVsCode = Below(Place(new CheckBox
-            {
-                Text = s.Report.VsCode != null ? "Ярлык «Открыть в VS Code»" : "Ярлык «Открыть в VS Code» (VS Code не найден)",
-                AutoSize = true, Checked = s.Report.VsCode != null && s.Options.VsCode, Enabled = s.Report.VsCode != null,
-            }, 0, 0), chkDesktop, 6);
             const string everyUser = "«Документы\\Virtual Computer» каждого пользователя";
             chkAllUsers.CheckedChanged += (o, e) =>
             {
@@ -347,8 +342,8 @@ namespace VirtualComputer.Setup
                 tbUser.Text = chkAllUsers.Checked ? everyUser : InstallRecord.DefaultUserDir();
             };
             if (allUsers) { tbUser.Enabled = bUser.Enabled = false; tbUser.Text = everyUser; }
-            var menuText = Below(Para("В меню «Пуск» появится папка «Virtual Computer»: запуск, редактор, примеры, уроки, "
-               + "документация и удаление.", 0, 0, Color.DimGray), chkVsCode, 16);
+            var menuText = Below(Para("В меню «Пуск» появится одна точка входа: «Virtual Computer» откроет учебный помощник. "
+               + "Ярлык на рабочем столе можно включить отдельно.", 0, 0, Color.DimGray), chkDesktop, 16);
             if (s.Report.Existing != null)
                 Below(Para("Найдена версия " + s.Report.Existing.Version + ". Она будет заменена, только если оставить ту же папку программы; ваши работы останутся.",
                      0, 0, Color.DarkGreen), menuText, 8);
@@ -369,8 +364,7 @@ namespace VirtualComputer.Setup
                 MessageBox.Show(this, "Укажите полный путь к папке программы.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
-            bool sameAsExisting = s.Report.Existing != null && string.Equals(Path.GetFullPath(dir).TrimEnd('\\'),
-                Path.GetFullPath(s.Report.ExistingDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            bool sameAsExisting = s.Report.Existing != null && Engine.SameDirectory(dir, s.Report.ExistingDir);
             if (!sameAsExisting && Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
             {
                 MessageBox.Show(this, "Папка " + dir + " не пуста. Выберите пустую или новую папку.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -384,9 +378,11 @@ namespace VirtualComputer.Setup
                 AllUsers = chkAllUsers.Checked,
                 UserDir = chkAllUsers.Checked ? null : NullIfDefault(tbUser.Text.Trim()),
                 Desktop = chkDesktop.Checked,
-                VsCode = chkVsCode.Checked ? s.Report.VsCode : null,
+                ArpKeyName = s.Options.ArpKeyName,
+                VsCode = s.Options.VsCode ? s.Report.VsCode : null,
                 StartMenuOverride = s.Options.StartMenu,
                 RegisterArp = !s.Options.NoArp,
+                Quiet = s.Options.Quiet,
             };
             // те же решения — в параметры (для повторного запуска с правами или полного установщика)
             s.Options.Mode = plan.OwnPython ? "own" : "existing";
@@ -395,7 +391,6 @@ namespace VirtualComputer.Setup
             s.Options.UserDir = plan.UserDir;
             s.Options.AllUsers = plan.AllUsers;
             s.Options.Desktop = plan.Desktop;
-            s.Options.VsCode = plan.VsCode != null;
             return true;
         }
 
@@ -492,11 +487,11 @@ namespace VirtualComputer.Setup
             SetHeader("Virtual Computer установлен", "Всё готово");
             string user = s.Installed != null ? s.Installed.ResolveUserDir() : "";
             var done = Para("Virtual Computer " + BuildVersion.Text + " установлен.\n\n"
-               + "• Меню «Пуск» → «Virtual Computer»: запуск, учебный помощник, редактор IDLE, примеры, уроки и документация.\n"
+               + "• Откройте меню «Пуск» → «Virtual Computer», чтобы перейти к урокам и программам.\n"
                + "• Ваши программы: " + user + "\n"
-               + "• Первая программа — «Мой компьютер\\main.py»: откройте её в редакторе и меняйте.\n"
-               + "• Удалить: «Программы и компоненты» или ярлык «Удалить Virtual Computer».", 0);
-            chkLaunch = Below(Place(new CheckBox { Text = "Запустить Virtual Computer", AutoSize = true, Checked = true }, 0, 0), done, 16);
+               + "• Первое действие — изменить программу в открывшемся учебном помощнике.\n"
+               + "• Удалить программу можно в разделе «Установленные приложения» Windows.", 0);
+            chkLaunch = Below(Place(new CheckBox { Text = "Открыть учебный помощник", AutoSize = true, Checked = true }, 0, 0), done, 16);
             next.Text = "Готово";
             back.Enabled = false;
             cancel.Enabled = false;

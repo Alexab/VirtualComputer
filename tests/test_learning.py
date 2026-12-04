@@ -3,7 +3,9 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
+from urllib.error import HTTPError
 import base64
 from pathlib import Path
 
@@ -93,6 +95,15 @@ def test_hints_reveal_in_order_and_survive_reload(tmp_path):
     assert len(reloaded["hints"]) == 3
 
 
+def test_unit_view_explains_first_edit_and_where_output_appears(tmp_path):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    unit = workspace.unit_view("python_01_start", "junior")
+    assert unit["first_step"].startswith("Выполни это задание в редакторе main.py")
+    assert "«Привет, Виртуальный компьютер!»" in unit["first_step"]
+    assert "**" not in unit["first_step"]
+    assert unit["result_location"] and "print()" in unit["result_location"]
+
+
 def test_file_change_after_successful_check_is_visible(tmp_path):
     workspace = LearningWorkspace(tmp_path / "learn")
     folder, _ = workspace.create_project("lesson_04_pixel", "junior")
@@ -119,6 +130,39 @@ def test_run_session_captures_output_and_survives_status_poll(tmp_path):
     assert not status["running"]
     assert "saved program output" in status["output"]
     assert status["returncode"] == 0
+
+
+def test_run_session_accepts_input_and_ignores_exit_override(tmp_path, monkeypatch):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    folder, _ = workspace.create_project("python_01_start", "junior")
+    (folder / "main.py").write_text(
+        "import os\n"
+        "print('exit override:', os.getenv('VCOMPUTER_EXIT', 'unset'), flush=True)\n"
+        "name = input('Name? ')\n"
+        "print('Hello', name, flush=True)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VCOMPUTER_EXIT", "1")
+    session = RunSession()
+    try:
+        session.start(folder)
+        for _ in range(100):
+            status = session.status()
+            if "Name?" in status["output"] or not status["running"]:
+                break
+            time.sleep(0.05)
+        assert status["running"]
+        assert "exit override: unset" in status["output"]
+        session.send_input("Ada")
+        for _ in range(100):
+            status = session.status()
+            if not status["running"]:
+                break
+            time.sleep(0.05)
+        assert not status["running"]
+        assert "Hello Ada" in status["output"]
+    finally:
+        session.stop()
 
 
 def test_run_session_enables_inspector_only_when_requested(tmp_path):
@@ -205,6 +249,27 @@ def test_check_rejects_wrong_pixel(tmp_path):
     assert not result["passed"]
     assert result["code"] == 1
     assert "цвет" in result["details"]
+
+
+def test_sprite_check_returns_structured_diagnostics(tmp_path):
+    root = new_pc(tmp_path)
+    script = root / "main.py"
+    script.write_text(
+        "import vcomputer as vc\n"
+        "vc.set_mode(vc.MODE_GFX)\n"
+        "for x, y in [(21, 20), (20, 21), (21, 21), (22, 21), (20, 20), (22, 20), (21, 22)]:\n"
+        "    vc.poke(vc.VIDEO0 + y * vc.width() + x, 1)\n",
+        encoding="utf-8",
+    )
+    result = check_task("lesson_08_sprite", script, root, timeout=10)
+    assert not result["passed"]
+    assert result["total_mismatches"] == 7
+    assert len(result["diagnostics"]) == 7
+    assert result["diagnostics"][0] == {
+        "group": "Цветные точки спрайта", "location": "(21, 20)",
+        "expected": "цвет 11", "actual": "цвет 1",
+    }
+    assert any(item["group"] == "Прозрачный фон" for item in result["diagnostics"])
 
 
 def test_check_runner_captures_python_output(tmp_path):
@@ -406,6 +471,34 @@ def test_learning_http_api_uses_token_and_origin(tmp_path):
         with urllib.request.urlopen(create_learning) as response:
             work = json.loads(response.read().decode("utf-8"))
         script = Path(work["script"])
+        read_code = urllib.request.Request(
+            server.origin + "/api/code?id=python_01_start&track=adult",
+            headers={"X-VC-Token": service.token})
+        with urllib.request.urlopen(read_code) as response:
+            code_data = json.loads(response.read().decode("utf-8"))
+        assert code_data["script"] == str(script)
+        assert "print(" in code_data["content"] and code_data["sha256"]
+        save_body = json.dumps({
+            "id": "python_01_start", "track": "adult", "content": "print('saved')\n",
+            "expected_sha256": code_data["sha256"],
+        }).encode("utf-8")
+        save_code = urllib.request.Request(server.origin + "/api/code/save", data=save_body,
+                                           headers={"X-VC-Token": service.token, "Origin": server.origin,
+                                                    "Content-Type": "application/json"})
+        with urllib.request.urlopen(save_code) as response:
+            saved_code = json.loads(response.read().decode("utf-8"))
+        assert not saved_code["conflict"] and saved_code["sha256"]
+        script.write_text("print('external edit')\n", encoding="utf-8")
+        stale_save = urllib.request.Request(server.origin + "/api/code/save", data=save_body,
+                                            headers={"X-VC-Token": service.token, "Origin": server.origin,
+                                                     "Content-Type": "application/json"})
+        with pytest.raises(HTTPError) as error:
+            urllib.request.urlopen(stale_save)
+        assert error.value.code == 409
+        conflict = json.loads(error.value.read().decode("utf-8"))
+        assert conflict["conflict"]
+        assert conflict["current_content"].replace("\r\n", "\n") == "print('external edit')\n"
+        assert script.read_text(encoding="utf-8") == "print('external edit')\n"
         script.write_text('print("Привет, Виртуальный компьютер!")\n', encoding="utf-8")
         check_body = json.dumps({"id": "python_01_start", "track": "adult"}).encode("utf-8")
         check_headers = {"X-VC-Token": service.token, "Origin": server.origin,
@@ -453,6 +546,14 @@ def test_learning_http_api_uses_token_and_origin(tmp_path):
                                            headers={"X-VC-Token": service.token})
         with urllib.request.urlopen(inspector) as response:
             assert [item["frame"] for item in json.loads(response.read().decode("utf-8"))["snapshots"]] == [8]
+        shutdown = urllib.request.Request(
+            server.origin + "/api/session/shutdown", data=b"{}",
+            headers={"X-VC-Token": service.token, "Origin": server.origin,
+                     "Content-Type": "application/json"})
+        with urllib.request.urlopen(shutdown) as response:
+            assert json.loads(response.read().decode("utf-8"))["stopping"] is True
+        thread.join(timeout=2)
+        assert not thread.is_alive()
     finally:
         server.shutdown()
         server.server_close()

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 try:
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 except ImportError as error:
     raise SystemExit(
         "Для браузерной проверки установите дополнительную зависимость: "
@@ -39,6 +39,13 @@ def _arguments():
                         help="список через запятую: chromium,firefox,chrome,msedge")
     parser.add_argument("--widths", default="960,1200,1440,1920",
                         help="ширины CSS viewport для проверки переполнения")
+    parser.add_argument("--url", help="проверить уже запущенный помощник по этому localhost URL")
+    parser.add_argument("--verify-shutdown", action="store_true",
+                        help="остановить тестовый помощник в конце и проверить устаревшую вкладку")
+    parser.add_argument("--verify-graphics", action="store_true",
+                        help="запустить короткую графическую программу и оставить окно открытым на время проверки")
+    parser.add_argument("--graphics-hold-seconds", type=int, default=15,
+                        help="сколько секунд держать графическое окно открытым")
     parser.add_argument("--screenshots-dir", type=Path,
                         help="необязательная папка для снимков страниц")
     return parser.parse_args()
@@ -93,7 +100,8 @@ def _launch_helper(workspace):
     return process, match.group(0)
 
 
-def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_dir):
+def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_dir,
+                   verify_graphics=False, graphics_hold_seconds=15):
     if name in ("chrome", "msedge"):
         browser = playwright.chromium.launch(headless=True, channel=name)
     else:
@@ -116,6 +124,99 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         page.locator("#units button").nth(1).focus()
         page.keyboard.press("Enter")
         _wait_for_focus(page, "title")
+
+        for track in ("junior", "adult"):
+            if page.locator("#track").input_value() != track:
+                page.locator("#track").select_option(track)
+                expect(page.locator("#track")).to_have_value(track)
+                expect(page.locator("#units button").first).to_be_enabled(timeout=15000)
+            for index in range(29):
+                button = page.locator("#units button").nth(index)
+                title = button.locator(".unit-title").inner_text()
+                button.click()
+                page.wait_for_function(
+                    "(expected) => document.querySelector('#title').textContent === expected", arg=title)
+                expect(page.locator("#code-editor")).to_be_enabled(timeout=15000)
+                expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
+                first_step = page.locator("#first-step").inner_text().strip()
+                assert first_step, f"{name}/{track}/{index + 1}: no first-step instructions"
+                assert "**" not in first_step, f"{name}/{track}/{index + 1}: raw Markdown in instructions"
+                assert page.locator("#code-editor").input_value().strip(), (
+                    f"{name}/{track}/{index + 1}: starter file is empty")
+                if track == "junior" and index == 0:
+                    page.locator("#code-editor").fill('print("Привет, Виртуальный компьютер!")\n')
+                    page.locator("#save-code").click()
+                    expect(page.locator("#save-state")).to_have_text("Сохранено")
+                    with page.expect_response(
+                            lambda response: response.url.endswith("/api/run") and
+                            response.request.method == "POST") as run_response:
+                        page.locator("#run").click()
+                    assert run_response.value.ok, f"{name}: program did not start"
+                    expect(page.locator("#output")).to_contain_text("Привет, Виртуальный компьютер!", timeout=15000)
+                    with page.expect_response(
+                            lambda response: response.url.endswith("/api/check") and
+                            response.request.method == "POST") as check_response:
+                        page.locator("#check").click()
+                    result = check_response.value.json()
+                    assert result["passed"], f"{name}: first task did not pass: {result}"
+
+        if page.locator("#track").input_value() != "junior":
+            page.locator("#track").select_option("junior")
+            expect(page.locator("#units button").first).to_be_enabled(timeout=15000)
+        sprite_unit = page.get_by_role("button", name=re.compile("Спрайты")).first
+        sprite_title = sprite_unit.locator(".unit-title").inner_text()
+        sprite_unit.click()
+        page.wait_for_function(
+            "(expected) => document.querySelector('#title').textContent === expected", arg=sprite_title)
+        expect(page.locator("#code-editor")).to_be_enabled(timeout=15000)
+        expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
+        with page.expect_response(
+                lambda response: response.url.endswith("/api/check") and
+                response.request.method == "POST") as diagnostics_response:
+            page.locator("#check").click()
+        diagnostics_result = diagnostics_response.value.json()
+        assert not diagnostics_result["passed"] and len(diagnostics_result.get("diagnostics", [])) >= 2, (
+            f"{name}: sprite checker did not return multiple diagnostics: {diagnostics_result}")
+        expect(page.locator("#output code")).to_contain_text("Найдено расхождений", timeout=10000)
+        formatted = page.locator("#output code").inner_text()
+        assert formatted.count("ожидалось") >= 2 and formatted.count("\n") >= 3, (
+            f"{name}: checker diagnostics are not formatted as separate lines: {formatted!r}")
+        print(f"diagnostics: PASS; sprite mismatches={len(diagnostics_result['diagnostics'])}")
+
+        if verify_graphics:
+            if page.locator("#track").input_value() != "junior":
+                page.locator("#track").select_option("junior")
+            graphics_unit = page.locator("#units button").first
+            graphics_title = graphics_unit.locator(".unit-title").inner_text()
+            graphics_unit.click()
+            page.wait_for_function(
+                "(expected) => document.querySelector('#title').textContent === expected", arg=graphics_title)
+            expect(page.locator("#code-editor")).to_be_enabled(timeout=15000)
+            expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
+            page.locator("#code-editor").fill(
+                "import vcomputer as vc\n"
+                "vc.set_mode(vc.MODE_GFX)\n"
+                "vc.gfx.clear(vc.BLACK)\n"
+                "vc.gfx.text(8, 8, 'WINDOW QA', vc.WHITE)\n"
+                "vc.gfx.flip()\n")
+            page.locator("#save-code").click()
+            expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
+            with page.expect_response(
+                    lambda response: response.url.endswith("/api/run") and
+                    response.request.method == "POST") as graphics_response:
+                page.locator("#run").click()
+            assert graphics_response.value.ok, f"{name}: graphics program did not start"
+            expect(page.locator("#stop")).to_be_enabled(timeout=15000)
+            pid = graphics_response.value.json()["pid"]
+            page.wait_for_timeout(1500)
+            run_status = page.evaluate("request('/api/run/status')")
+            assert run_status["running"], (
+                f"{name}: graphics program exited before the window check: {run_status}")
+            print(f"graphics: RUNNING pid={pid} hold={graphics_hold_seconds}s", flush=True)
+            page.wait_for_timeout(max(0, graphics_hold_seconds) * 1000)
+            page.locator("#stop").click()
+            expect(page.locator("#run")).to_be_enabled(timeout=15000)
+            print("graphics: PASS; program stopped through the helper")
 
         for width in widths:
             page.set_viewport_size({"width": width, "height": 800})
@@ -149,7 +250,7 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                 chooser.value.set_files(str(package_path))
 
         page.get_by_text("импортирован в новую папку", exact=False).wait_for(timeout=15000)
-        assert "Проверка браузера" in page.locator("#portfolio-list").inner_text()
+        expect(page.locator("#portfolio-list")).to_contain_text("Проверка браузера", timeout=10000)
         assert not page_errors, f"{name}: JavaScript errors: {page_errors}"
         assert requests and all(request.startswith(origin.rstrip("/")) for request in requests), (
             f"{name}: a request left localhost: {requests}")
@@ -157,7 +258,7 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         if screenshots_dir:
             page.screenshot(path=str(screenshots_dir / f"{name}.png"), full_page=True)
         print(
-            f"{name}: PASS; version={browser.version}; lessons=29; keyboard_skip=first-tab; "
+            f"{name}: PASS; version={browser.version}; lessons=29x2; keyboard_skip=first-tab; "
             f"keyboard_import={keyboard_file_key}; requests=localhost-only ({len(requests)}); "
             f"widths={','.join(map(str, widths))}; js_errors=0"
         )
@@ -184,20 +285,42 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vcomputer-browser-smoke-") as temporary:
         base = Path(temporary)
         package_path = _prepare_package(base)
-        process, url = _launch_helper(base / "learning")
+        process = None
+        if args.url:
+            url = args.url.rstrip("/")
+        else:
+            process, url = _launch_helper(base / "learning")
         try:
             with sync_playwright() as playwright:
                 for browser_name in browser_names:
                     _smoke_browser(playwright, browser_name, url, package_path, widths,
-                                   args.screenshots_dir)
+                                   args.screenshots_dir, args.verify_graphics, args.graphics_hold_seconds)
+                if args.verify_shutdown:
+                    browser = playwright.chromium.launch(headless=True)
+                    try:
+                        page = browser.new_page()
+                        response = page.goto(url, wait_until="networkidle", timeout=20000)
+                        assert response.status == 200
+                        page.locator("#units button").first.wait_for(state="attached", timeout=15000)
+                        stopped = page.evaluate("request('/api/session/shutdown', 'POST', {})")
+                        assert stopped["stopping"] is True
+                        page.evaluate("request('/api/progress').catch(() => null)")
+                        panel = page.locator("#service-offline")
+                        panel.wait_for(state="visible", timeout=5000)
+                        assert "Учебный помощник остановлен" in panel.inner_text()
+                        assert page.locator("#main").evaluate("element => element.closest('.layout').inert")
+                        print("shutdown: PASS; stale tab shows offline instructions")
+                    finally:
+                        browser.close()
         finally:
-            if process.poll() is None:
+            if process is not None and process.poll() is None:
                 process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+            if process is not None:
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
     return 0
 
 

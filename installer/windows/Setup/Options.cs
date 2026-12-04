@@ -13,8 +13,8 @@ namespace VirtualComputer.Setup
     ///   /dir=путь                  папка программы
     ///   /user=путь                 папка работ пользователя (по умолчанию «Документы\Virtual Computer»)
     ///   /allusers                  для всех пользователей (нужны права администратора)
-    ///   /desktop=0|1               значок на рабочем столе (по умолчанию 1)
-    ///   /vscode=0|1                ярлык VS Code, если он установлен (по умолчанию 1)
+    ///   /desktop=0|1               дополнительный значок на рабочем столе (по умолчанию 0)
+    ///   /vscode=0|1                разрешить команду launcher.exe code (по умолчанию 1)
     ///   /mirror=адрес|папка        зеркало артефактов (lite)
     ///   /fallback=full             lite: при неудаче скачать и запустить полный установщик
     ///   /log=файл                  журнал
@@ -30,12 +30,13 @@ namespace VirtualComputer.Setup
         public string Dir;
         public string UserDir;
         public bool AllUsers;
-        public bool Desktop = true;
+        public bool Desktop;
         public bool VsCode = true;
         public string Mirror;
         public bool FallbackFull;
         public string LogFile;
         public string StartMenu;
+        public string ArpKeyName = InstallRecord.DefaultArpKeyName;
         public bool NoArp;
         public readonly List<string> Errors = new List<string>();
 
@@ -68,6 +69,10 @@ namespace VirtualComputer.Setup
                     case "/fallback": o.FallbackFull = value == "full"; break;
                     case "/log": o.LogFile = value; break;
                     case "/startmenu": o.StartMenu = value; break;
+                    case "/arpkey":
+                        if (Uninstaller.IsValidArpKeyName(value)) o.ArpKeyName = value;
+                        else o.Errors.Add("/arpkey: недопустимое имя ключа реестра");
+                        break;
                     case "/noarp": o.NoArp = true; break;
                     case "/?": case "/help": o.Errors.Add("help"); break;
                     default: o.Errors.Add("Неизвестный параметр: " + raw); break;
@@ -91,6 +96,7 @@ namespace VirtualComputer.Setup
             sb.Add("/vscode=" + (VsCode ? "1" : "0"));
             if (!string.IsNullOrEmpty(LogFile)) sb.Add("/log=" + LogFile);
             if (!string.IsNullOrEmpty(StartMenu)) sb.Add("/startmenu=" + StartMenu);
+            if (!string.Equals(ArpKeyName, InstallRecord.DefaultArpKeyName, StringComparison.Ordinal)) sb.Add("/arpkey=" + ArpKeyName);
             if (NoArp) sb.Add("/noarp");
             return Proc.Join(sb);
         }

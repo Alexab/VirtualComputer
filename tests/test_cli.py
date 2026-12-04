@@ -142,3 +142,17 @@ def test_check_preparation_error_returns_code_2(tmp_path):
     assert result.returncode == 2, (result.stdout, result.stderr)
     payload = json.loads(result.stdout)
     assert payload["code"] == 2 and payload["passed"] is False
+
+
+def test_linux_desktop_entry_quotes_workspace_and_can_be_removed(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    desktop_file = tmp_path / "applications" / "virtualcomputer.desktop"
+    workspace = tmp_path / "Ученик A" / "Обучение"
+    assert cli.main(["desktop", "install", "--workspace", str(workspace), "--file", str(desktop_file)]) == 0
+    entry = desktop_file.read_text(encoding="utf-8")
+    assert "Terminal=false" in entry
+    assert "--desktop" in entry
+    escaped_workspace = str(workspace.resolve()).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+    assert f'"{escaped_workspace}"' in entry
+    assert cli.main(["desktop", "remove", "--file", str(desktop_file)]) == 0
+    assert not desktop_file.exists()

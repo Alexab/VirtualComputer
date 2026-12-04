@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using Microsoft.Win32;
+using System.Windows.Forms;
 
 namespace VirtualComputer.Setup
 {
@@ -17,11 +18,13 @@ namespace VirtualComputer.Setup
         public string ProgramDir;
         public string UserDir;            // пусто — «Документы\Virtual Computer»
         public bool AllUsers;
-        public bool Desktop = true;
+        public bool Desktop;
         public string VsCode;             // null — без ярлыка VS Code
+        public string ArpKeyName = InstallRecord.DefaultArpKeyName;
         public string StartMenuOverride;  // для проверки
         public bool RegisterArp = true;
         public bool AllowOnlineWheels = true;
+        public bool Quiet;
 
         public static string DefaultProgramDir(bool allUsers)
         {
@@ -78,14 +81,43 @@ namespace VirtualComputer.Setup
                 ProgramDir = dir,
                 UserDir = plan.UserDir ?? "",
                 AllUsers = plan.AllUsers,
+                ArpKeyName = plan.ArpKeyName,
                 InstalledAt = DateTime.Now.ToString("s"),
             };
             try
             {
                 if (existing != null)
                 {
+                    string workspace = Path.Combine(existing.ResolveUserDir(), "Обучение");
+                    if (LearnTrayControl.IsRunning(existing.LauncherExe))
+                    {
+                        if (!plan.Quiet)
+                        {
+                            var answer = MessageBox.Show(
+                                "Сейчас открыт учебный помощник Virtual Computer. Перед обновлением его нужно закрыть; запущенная программа также остановится. Продолжить?",
+                                "Обновление Virtual Computer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                            if (answer != DialogResult.Yes)
+                                throw new OperationCanceledException("Обновление отменено.");
+                        }
+                        bool notified = false;
+                        var readyUntil = DateTime.UtcNow.AddSeconds(3);
+                        while (DateTime.UtcNow < readyUntil && !notified)
+                        {
+                            notified = LearnTrayControl.Send(workspace, "shutdown", 500);
+                            if (!notified) Thread.Sleep(100);
+                        }
+                        if (!notified)
+                            throw new InvalidOperationException(
+                                "Обнаружен работающий учебный помощник, но ему не удалось отправить команду завершения. Закройте его через значок в трее и повторите обновление.");
+                        if (!LearnTrayControl.WaitForExit(existing.LauncherExe, 8000))
+                            throw new InvalidOperationException(
+                                "Учебный помощник не завершился. Закройте его через значок Virtual Computer в системном трее и повторите обновление.");
+                    }
                     Step(2, "Удаляю прежнюю версию " + existing.Version + " (ваши программы остаются)");
-                    Uninstaller.Remove(existing, log.Write);
+                    if (!Uninstaller.Remove(existing, log.Write))
+                        throw new InvalidOperationException(
+                            "Не удалось полностью удалить прежнюю версию из «" + dir + "». " +
+                            "Установщик повторил попытки, но папка остаётся занята. Закройте программы Virtual Computer и повторите установку.");
                 }
                 if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
                     throw new InvalidOperationException("Папка " + dir + " не пуста. Выберите другую папку или удалите её.");
@@ -239,9 +271,6 @@ namespace VirtualComputer.Setup
             string icon = Path.Combine(rec.ProgramDir, "vcomputer.ico");
             // «@user» launcher.exe заменит папкой пользователя (для установки «для всех»)
             string user = plan.AllUsers || string.IsNullOrEmpty(plan.UserDir) ? "@user" : plan.UserDir;
-            string userReal = rec.ResolveUserDir();
-            string pc = user + "\\" + UserData.MyComputer;
-
             Action<string, string, string, string, string> lnk = (path, target, args, desc, ico) =>
             {
                 Shortcut.Create(path, target, args, rec.ProgramDir, desc, ico);
@@ -249,54 +278,17 @@ namespace VirtualComputer.Setup
                 log.Write("Ярлык: " + path);
             };
 
-            lnk(Path.Combine(menu, "Virtual Computer.lnk"), launcher, "run " + Proc.Quote(pc),
-                "Запустить «Мой компьютер»", icon);
-            lnk(Path.Combine(menu, "Редактор IDLE.lnk"), launcher, "idle " + Proc.Quote(pc + "\\main.py"),
-                "Открыть программу в редакторе IDLE", null);
-            if (!string.IsNullOrEmpty(rec.VsCode))
-                lnk(Path.Combine(menu, "Открыть в VS Code.lnk"), launcher, "code " + Proc.Quote(pc),
-                    "Открыть «Мой компьютер» в VS Code", rec.VsCode);
-            lnk(Path.Combine(menu, "Командная строка Virtual Computer.lnk"), launcher, "console " + Proc.Quote(pc),
-                "Консоль с командами vcomputer и python", null);
             string learnDir = Path.Combine(user, "Обучение");
-            lnk(Path.Combine(menu, "Учебный помощник.lnk"), launcher, "learn " + Proc.Quote(learnDir),
-                "Уроки Python в локальном браузере", null);
-
-            // примеры: по ярлыку на каждый
-            foreach (string py in Directory.GetFiles(Path.Combine(rec.ContentDir, "examples"), "*.py").OrderBy(x => x))
-            {
-                string name = Path.GetFileNameWithoutExtension(py);
-                string title = ExampleTitle(py, name);
-                lnk(Path.Combine(menu, "Примеры", title + ".lnk"), launcher,
-                    "script " + Proc.Quote(user + "\\" + UserData.Examples + "\\" + name + ".py"), title, icon);
-            }
-
-            // уроки: страница урока и его стартовая программа
-            foreach (string lessonDir in Directory.GetDirectories(Path.Combine(rec.ContentDir, "lessons")).OrderBy(x => x))
-            {
-                string id = Path.GetFileName(lessonDir);
-                string title = LessonTitle(Path.Combine(lessonDir, "lesson.md"), id);
-                string html = Path.Combine(rec.DocsDir, "lessons", id + ".html");
-                if (File.Exists(html)) lnk(Path.Combine(menu, "Уроки", title + ".lnk"), html, "", title, null);
-                lnk(Path.Combine(menu, "Уроки", title + " — программа.lnk"), launcher,
-                    "script " + Proc.Quote(user + "\\" + UserData.Lessons + "\\" + id + "\\start.py"), title, icon);
-            }
-
-            lnk(Path.Combine(menu, "Документация", "Virtual Computer.lnk"), Path.Combine(rec.DocsDir, "index.html"), "",
-                "Описание и быстрый старт", null);
-            lnk(Path.Combine(menu, "Документация", "Руководство программиста.lnk"), Path.Combine(rec.DocsDir, "guide.html"), "",
-                "Функции vc.*, память, регистры, устройства", null);
-            if (!plan.AllUsers)
-                lnk(Path.Combine(menu, "Мои программы.lnk"), userReal, "", "Папка с вашими программами", null);
-            lnk(Path.Combine(menu, "Удалить Virtual Computer.lnk"), rec.UninstallExe, "", "Удалить Virtual Computer", null);
+            lnk(Path.Combine(menu, "Virtual Computer.lnk"), launcher, "learn " + Proc.Quote(learnDir),
+                "Учебный помощник и программы Virtual Computer", icon);
 
             if (plan.Desktop)
             {
                 string desktop = Environment.GetFolderPath(
                     plan.AllUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory);
                 if (plan.StartMenuOverride != null) desktop = Path.Combine(plan.StartMenuOverride, "Desktop");
-                lnk(Path.Combine(desktop, "Virtual Computer.lnk"), launcher, "run " + Proc.Quote(pc),
-                    "Запустить «Мой компьютер»", icon);
+                lnk(Path.Combine(desktop, "Virtual Computer.lnk"), launcher, "learn " + Proc.Quote(learnDir),
+                    "Открыть учебный помощник Virtual Computer", icon);
             }
         }
 
@@ -338,7 +330,7 @@ namespace VirtualComputer.Setup
         void RegisterArp(InstallRecord rec)
         {
             RegistryKey root = rec.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
-            using (var k = root.CreateSubKey(Uninstaller.ArpPath))
+            using (var k = root.CreateSubKey(Uninstaller.ArpPathFor(rec.ArpKeyName)))
             {
                 k.SetValue("DisplayName", "Virtual Computer");
                 k.SetValue("DisplayVersion", rec.Version);

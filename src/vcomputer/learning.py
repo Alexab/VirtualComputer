@@ -3,6 +3,7 @@
 import base64
 import json
 import hashlib
+from html.parser import HTMLParser
 import os
 import re
 import secrets
@@ -41,6 +42,8 @@ _ACTIVITY_EVENTS = {
     "achievement_earned": {"unit_id", "track", "achievement_id"},
 }
 _MAX_BODY = 64 * 1024
+_MAX_CODE_BODY = 3 * 1024 * 1024
+_MAX_CODE_BYTES = 512 * 1024
 _MAX_PREVIEW_BODY = 2 * 1024 * 1024
 _MAX_PACKAGE_BODY = 22 * 1024 * 1024
 _MAX_OUTPUT = 1024 * 1024
@@ -93,6 +96,43 @@ def _split_hints(source):
         else:
             body.append(line)
     return "\n".join(body).strip() + "\n", hints
+
+
+def _assignment_prompt(source):
+    lines = source.splitlines()
+    capture = False
+    result = []
+    for line in lines:
+        heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if heading:
+            if capture:
+                break
+            capture = heading.group(1).strip().casefold() == "задание"
+            continue
+        if capture:
+            result.append(line)
+    rendered = markdown.markdown("\n".join(result), extensions=["fenced_code", "tables"])
+
+    class PromptText(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts = []
+
+        def handle_data(self, data):
+            self.parts.append(data)
+
+        def handle_starttag(self, tag, attrs):
+            if tag in {"br", "p", "li", "pre", "div"}:
+                self.parts.append(" ")
+
+        def handle_endtag(self, tag):
+            if tag in {"p", "li", "pre", "div"}:
+                self.parts.append(" ")
+
+    parser = PromptText()
+    parser.feed(rendered)
+    parser.close()
+    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()[:700]
 
 
 def _catalog():
@@ -347,17 +387,29 @@ class LearningWorkspace:
             raise LearningError("Этот блок не входит в выбранный маршрут.")
         data = self.set_current_unit(ident, track)
         source, extracted_hints = _split_hints(_course_resource(unit["source"]))
+        assignment = _assignment_prompt(source)
         hints = unit.get("hints", extracted_hints)
         in_transfer = bool(unit.get("transfer_task") and ident in data["completed"])
+        wants_transfer = in_transfer or unit.get("check_level") == "transfer"
+        step_text = (unit.get("transfer_prompt", "") if in_transfer else
+                     unit.get("check_prompt", "") if unit.get("check_level") == "transfer" else assignment)
         return {
             "id": ident,
             "version": unit.get("version", 1),
             "title": unit["title"],
             "objective": unit["objective"],
             "intro": unit.get(track + "_intro", ""),
+            "first_step": unit.get(track + "_first_step") or
+                          ("Выполни это задание в редакторе main.py ниже: " +
+                           (step_text or unit.get(track + "_intro", "Измени программу."))),
+            "result_location": unit.get("result_location") or (
+                "Результат print() появится в панели вывода; графическое изображение — в окне Virtual Computer."
+                if unit.get("category") == "python" else
+                "Запусти программу, чтобы увидеть окно Virtual Computer, затем сравни его с условием проверки."
+            ),
             "duration_minutes": unit.get("duration_minutes", 20),
             "task": unit.get("transfer_task") if in_transfer else unit.get("task"),
-            "check_level": "transfer" if in_transfer or unit.get("check_level") == "transfer" else "practice",
+            "check_level": "transfer" if wants_transfer else "practice",
             "check_prompt": unit.get("transfer_prompt", unit.get("check_prompt", "")) if in_transfer else unit.get("check_prompt", ""),
             "skills": unit.get("skills", []),
             "skill_names": self._catalog_data.get("skill_names", {}),
@@ -397,6 +449,65 @@ class LearningWorkspace:
         if folder is None:
             return None
         return {"path": str(folder), "script": str(folder / "main.py")}
+
+    def read_code(self, ident, track):
+        folder, _ = self.create_project(ident, track)
+        script = folder / "main.py"
+        if script.is_symlink():
+            raise LearningError("Файл main.py не может быть символической ссылкой.")
+        try:
+            raw = script.read_bytes()
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise LearningError("main.py не сохранён в UTF-8. Открой его во внешнем редакторе и выбери UTF-8.") from None
+        except OSError as e:
+            raise LearningError(f"Не удалось прочитать main.py: {e}") from None
+        if len(raw) > _MAX_CODE_BYTES:
+            raise LearningError("main.py больше 512 КиБ; открой файл во внешнем редакторе.")
+        return {"script": str(script), "content": content, "sha256": hashlib.sha256(raw).hexdigest()}
+
+    def save_code(self, ident, track, content, expected_sha256):
+        if not isinstance(content, str):
+            raise LearningError("Текст main.py должен быть строкой.")
+        try:
+            raw = content.encode("utf-8")
+        except UnicodeEncodeError:
+            raise LearningError("Текст содержит символ, который нельзя сохранить в UTF-8.") from None
+        if len(raw) > _MAX_CODE_BYTES:
+            raise LearningError("Размер main.py превышает 512 КиБ.")
+        if not isinstance(expected_sha256, str):
+            raise LearningError("Не передана версия файла для проверки конфликта.")
+        with self.lock:
+            folder, _ = self.create_project(ident, track)
+            script = folder / "main.py"
+            if script.is_symlink():
+                raise LearningError("Файл main.py не может быть символической ссылкой.")
+            try:
+                current = script.read_bytes()
+            except OSError as e:
+                raise LearningError(f"Не удалось прочитать main.py: {e}") from None
+            current_hash = hashlib.sha256(current).hexdigest()
+            if current_hash != expected_sha256:
+                try:
+                    current_content = current.decode("utf-8")
+                except UnicodeDecodeError:
+                    current_content = None
+                return {"conflict": True, "script": str(script), "current_sha256": current_hash,
+                        "current_content": current_content}
+            temp = None
+            try:
+                with tempfile.NamedTemporaryFile("wb", dir=folder, prefix=".main-", suffix=".tmp",
+                                                 delete=False) as stream:
+                    temp = Path(stream.name)
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temp, script)
+            except OSError as e:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
+                raise LearningError(f"Не удалось сохранить main.py: {e}") from None
+            return {"conflict": False, "script": str(script), "sha256": hashlib.sha256(raw).hexdigest()}
 
     def create_project(self, ident, track, fresh=False):
         with self.lock:
@@ -574,6 +685,10 @@ class RunSession:
     def start(self, folder, inspector=False):
         if self.process is not None and self.process.poll() is None:
             raise LearningError("Программа уже запущена. Останови её перед новым запуском.")
+        if self.reader is not None and self.reader.is_alive():
+            self.reader.join(timeout=1)
+            if self.reader.is_alive():
+                raise LearningError("Предыдущий вывод программы ещё обрабатывается. Подожди немного и повтори запуск.")
         script = Path(folder) / "main.py"
         if not script.is_file():
             raise LearningError("Файл main.py не найден. Сначала создай учебный проект.")
@@ -582,6 +697,7 @@ class RunSession:
         self.error = None
         self.stopped_by_user = False
         env = dict(os.environ)
+        env.pop("VCOMPUTER_EXIT", None)
         env.pop("VCOMPUTER_CHECK_MODE", None)
         env.pop("VCOMPUTER_INSPECTOR_PATH", None)
         env.pop("VCOMPUTER_INSPECTOR_RUN_ID", None)
@@ -598,27 +714,42 @@ class RunSession:
                 self.trace_run_id = None
         else:
             self.trace_run_id = None
-        env["VCOMPUTER_EXIT"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUNBUFFERED"] = "1"
+        env["VCOMPUTER_LAUNCHED_FROM_HELPER"] = "1"
         kwargs = {}
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) |
+                                        getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
             kwargs["start_new_session"] = True
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "vcomputer", "run", "--exit", "main.py"],
+            [sys.executable, "-m", "vcomputer", "run", "main.py"],
             cwd=str(folder), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            bufsize=0, **kwargs,
+            stdin=subprocess.PIPE, bufsize=0, **kwargs,
         )
+        proc = self.process
         self.folder = Path(folder).resolve()
-        self.reader = threading.Thread(target=self._read_output, daemon=True)
+        self.reader = threading.Thread(target=self._read_output, args=(proc,), daemon=True)
         self.reader.start()
         return self.process.pid
 
-    def _read_output(self):
+    def send_input(self, value):
+        proc = self.process
+        if proc is None or proc.poll() is not None:
+            raise LearningError("Программа уже завершилась и не может принять ввод.")
+        if not isinstance(value, str) or len(value) > 4096:
+            raise LearningError("Ответ должен содержать не более 4096 символов.")
+        try:
+            proc.stdin.write((value + "\n").encode("utf-8"))
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            raise LearningError("Программа уже завершилась и не может принять ввод.") from None
+
+    def _read_output(self, proc):
         try:
             while True:
-                chunk = self.process.stdout.read(8192)
+                chunk = proc.stdout.read(8192)
                 if not chunk:
                     break
                 with self.lock:
@@ -749,7 +880,11 @@ class LearningService:
                     return
                 query = parse_qs(urlsplit(self.path).query)
                 try:
-                    if path == "/api/catalog":
+                    if path == "/api/code":
+                        ident = query.get("id", [""])[0]
+                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        self._json(200, service.workspace.read_code(ident, track))
+                    elif path == "/api/catalog":
                         track = query.get("track", [service.workspace.load_progress()["track"]])[0]
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
                     elif path == "/api/progress":
@@ -806,6 +941,7 @@ class LearningService:
                     length = _MAX_PACKAGE_BODY + 1
                 path = urlsplit(self.path).path
                 body_limit = (_MAX_PACKAGE_BODY if path == "/api/portfolio/import" else
+                              _MAX_CODE_BODY if path == "/api/code/save" else
                               _MAX_PREVIEW_BODY if path == "/api/portfolio/preview" else _MAX_BODY)
                 if length < 0 or length > body_limit:
                     self._json(413, {"error": "Запрос слишком большой."})
@@ -821,7 +957,18 @@ class LearningService:
                     self._json(400, {"error": "Не удалось прочитать запрос."})
                     return
                 try:
-                    if path == "/api/activity/settings":
+                    if path == "/api/code/save":
+                        result = service.workspace.save_code(payload.get("id"), payload.get("track"),
+                                                             payload.get("content"), payload.get("expected_sha256"))
+                        status = 409 if result.get("conflict") else 200
+                        self._json(status, result)
+                    elif path == "/api/run/input":
+                        service.run_session.send_input(payload.get("value"))
+                        self._json(200, {"sent": True})
+                    elif path == "/api/session/shutdown":
+                        self._json(200, {"stopping": True})
+                        threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    elif path == "/api/activity/settings":
                         self._json(200, service.workspace.set_activity_enabled(payload.get("enabled")))
                     elif path == "/api/activity":
                         action = payload.get("action")
@@ -952,6 +1099,17 @@ class LearningService:
         return Handler
 
 
+def _launch_idle(script):
+    executable = sys.executable
+    options = {}
+    if os.name == "nt":
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        if pythonw.is_file():
+            executable = str(pythonw)
+        options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.Popen([executable, "-m", "idlelib", str(script)], cwd=str(script.parent), **options)
+
+
 def _open_editor(script, workspace_root):
     script = Path(script).resolve()
     settings_path = workspace_root / ".vcomputer" / "learning.toml"
@@ -965,7 +1123,7 @@ def _open_editor(script, workspace_root):
     if editor == "auto":
         try:
             import idlelib  # noqa: F401
-            subprocess.Popen([sys.executable, "-m", "idlelib", str(script)], cwd=str(script.parent))
+            _launch_idle(script)
             return
         except ImportError:
             editor = "system"
@@ -974,7 +1132,7 @@ def _open_editor(script, workspace_root):
             import idlelib  # noqa: F401
         except ImportError:
             raise LearningError("IDLE не установлен. Укажи редактор в .vcomputer/learning.toml.") from None
-        subprocess.Popen([sys.executable, "-m", "idlelib", str(script)], cwd=str(script.parent))
+        _launch_idle(script)
         return
     if editor == "system":
         if os.name == "nt":
@@ -993,8 +1151,34 @@ def _open_editor(script, workspace_root):
     subprocess.Popen([*argv, str(script)], cwd=str(script.parent))
 
 
-def start_learning(root, track=None, open_browser=True):
+def start_learning(root, track=None, open_browser=True, launcher_ready=False, desktop=False):
     workspace = LearningWorkspace(root)
+    desktop_lock = None
+    desktop_state = workspace.state_dir / "desktop-session.json"
+    tray_icon = None
+    if desktop and sys.platform.startswith("linux"):
+        try:
+            import fcntl
+            desktop_lock = (workspace.state_dir / "desktop-session.lock").open("a+")
+            try:
+                fcntl.flock(desktop_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                deadline = time.monotonic() + 5
+                existing_url = None
+                while time.monotonic() < deadline:
+                    try:
+                        existing_url = json.loads(desktop_state.read_text(encoding="utf-8")).get("url")
+                    except (OSError, json.JSONDecodeError):
+                        time.sleep(0.1)
+                        continue
+                    break
+                desktop_lock.close()
+                if existing_url:
+                    webbrowser.open(existing_url)
+                    return
+                raise LearningError("Учебный помощник уже запускается, но адрес страницы пока недоступен.")
+        except ImportError:
+            raise LearningError("Блокировка учебного сеанса недоступна на этой системе.") from None
     if track:
         workspace.set_track(track)
     service = LearningService(workspace)
@@ -1004,12 +1188,38 @@ def start_learning(root, track=None, open_browser=True):
     server.expected_host = f"127.0.0.1:{port}"
     server.origin = f"http://{server.expected_host}"
     url = server.origin + "/"
-    print(f"Учебный помощник: {url}\nПапка работ: {workspace.root}\nОстановить: Ctrl+C", flush=True)
+    if desktop and sys.platform.startswith("linux"):
+        temp_state = desktop_state.with_suffix(".tmp")
+        temp_state.write_text(json.dumps({"pid": os.getpid(), "url": url}, ensure_ascii=False), encoding="utf-8")
+        try:
+            temp_state.chmod(0o600)
+        except OSError:
+            pass
+        os.replace(temp_state, desktop_state)
+    if launcher_ready:
+        print(f"VC_LEARN_READY\t{url}\t{service.token}", flush=True)
+    else:
+        print(f"Учебный помощник: {url}\nПапка работ: {workspace.root}\nОстановить: Ctrl+C", flush=True)
     if open_browser:
         try:
             webbrowser.open(url)
         except Exception:
             pass
+    if desktop and sys.platform.startswith("linux"):
+        try:
+            import pystray
+            from PIL import Image, ImageDraw
+            tray_image = Image.new("RGBA", (64, 64), (28, 83, 130, 255))
+            draw = ImageDraw.Draw(tray_image)
+            draw.rectangle((12, 12, 52, 52), outline=(255, 255, 255, 255), width=4)
+            draw.line((20, 42, 30, 22, 43, 42), fill=(255, 255, 255, 255), width=4)
+            tray_icon = pystray.Icon("Virtual Computer", tray_image, "Virtual Computer",
+                menu=pystray.Menu(
+                    pystray.MenuItem("Открыть помощник", lambda icon, item: webbrowser.open(url)),
+                    pystray.MenuItem("Завершить", lambda icon, item: server.shutdown())))
+            threading.Thread(target=tray_icon.run, daemon=True, name="vcomputer-tray").start()
+        except Exception:
+            tray_icon = None
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
@@ -1017,3 +1227,14 @@ def start_learning(root, track=None, open_browser=True):
     finally:
         service.run_session.stop()
         server.server_close()
+        if tray_icon is not None:
+            try:
+                tray_icon.stop()
+            except Exception:
+                pass
+        if desktop_lock is not None:
+            try:
+                desktop_state.unlink(missing_ok=True)
+            except OSError:
+                pass
+            desktop_lock.close()

@@ -43,6 +43,35 @@ def test_lesson_navigation_moves_focus_to_the_lesson_heading():
     assert re.search(r"state\.active = progress\.current_unit \|\| null;\s*await loadRoute\(\{ focusTitle: false \}\);", script)
 
 
+def test_lesson_and_route_controls_wait_for_course_data():
+    script = (UI / "app.js").read_text(encoding="utf-8")
+    assert "routeLoading: false" in script
+    assert "button.disabled = state.codeLoading || state.routeLoading" in script
+    assert '$("code-editor").disabled = loading' in script
+    assert '$("track").disabled = loading || state.routeLoading' in script
+    assert '$("units").setAttribute("aria-busy", String(loading))' in script
+    assert "await loadRoute({ managedLoading: true })" in script
+
+
+def test_helper_can_only_be_ended_from_tray_and_stale_tabs_explain_shutdown():
+    parser = Elements()
+    parser.feed((UI / "index.html").read_text(encoding="utf-8"))
+    ids = {attrs.get("id") for _, attrs in parser.items}
+    assert "shutdown" not in ids
+    offline = next(attrs for tag, attrs in parser.items
+                   if tag == "section" and attrs.get("id") == "service-offline")
+    assert "alertdialog" == offline.get("role")
+    assert offline.get("aria-modal") == "true"
+    source = (UI / "index.html").read_text(encoding="utf-8")
+    assert "Учебный помощник остановлен" in source
+    assert "Эту вкладку можно закрыть" in source
+    script = (UI / "app.js").read_text(encoding="utf-8")
+    assert "function markServiceOffline()" in script
+    assert 'element.inert = true' in script
+    assert '$("service-offline-heading").focus()' in script
+    assert '$("shutdown")' not in script
+
+
 def test_first_tab_stop_skips_header_and_course_navigation():
     parser = Elements()
     parser.feed((UI / "index.html").read_text(encoding="utf-8"))

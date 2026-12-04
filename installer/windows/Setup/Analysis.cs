@@ -85,7 +85,8 @@ namespace VirtualComputer.Setup
     /// <summary>Анализ системы перед установкой: Windows, Python, прежняя установка, VS Code, сеть.</summary>
     internal static class Analysis
     {
-        public static SystemReport Run(Payload payload, string probePath, bool checkNetwork, Action<string> log)
+        public static SystemReport Run(Payload payload, string probePath, bool checkNetwork,
+            string preferredInstallDir, string arpKeyName, Action<string> log)
         {
             var r = new SystemReport();
             r.Is64 = Environment.Is64BitOperatingSystem;
@@ -105,7 +106,7 @@ namespace VirtualComputer.Setup
             }
             log("Windows: " + r.Windows);
 
-            FindExisting(r);
+            FindExisting(r, preferredInstallDir, arpKeyName, log);
             foreach (var p in FindPythons(log))
             {
                 Probe(p, probePath, log);
@@ -137,22 +138,98 @@ namespace VirtualComputer.Setup
             }
         }
 
-        static void FindExisting(SystemReport r)
+        static void FindExisting(SystemReport r, string preferredInstallDir, string arpKeyName, Action<string> log)
         {
-            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            var keyNames = new List<string> { InstallRecord.DefaultArpKeyName };
+            if (Uninstaller.IsValidArpKeyName(arpKeyName) &&
+                !keyNames.Contains(arpKeyName, StringComparer.OrdinalIgnoreCase)) keyNames.Add(arpKeyName);
+            var registered = new List<InstallRecord>();
+
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
             {
-                try
+                var views = Environment.Is64BitOperatingSystem
+                    ? new[] { RegistryView.Registry64, RegistryView.Registry32 }
+                    : new[] { RegistryView.Default };
+                foreach (var view in views)
                 {
-                    using (var k = root.OpenSubKey(Uninstaller.ArpPath))
+                    try
                     {
-                        if (k == null) continue;
-                        string dir = Convert.ToString(k.GetValue("InstallLocation"));
-                        var rec = string.IsNullOrEmpty(dir) ? null : InstallRecord.Load(dir);
-                        if (rec != null) { r.Existing = rec; r.ExistingDir = dir; return; }
+                        using (var root = RegistryKey.OpenBaseKey(hive, view))
+                        foreach (string keyName in keyNames)
+                        using (var k = root.OpenSubKey(Uninstaller.ArpPathFor(keyName)))
+                        {
+                            if (k == null) continue;
+                            string dir = Convert.ToString(k.GetValue("InstallLocation"));
+                            var rec = LoadExisting(dir);
+                            if (rec != null && !registered.Any(x => Engine.SameDirectory(x.ProgramDir, rec.ProgramDir)))
+                                registered.Add(rec);
+                        }
                     }
+                    catch (Exception) { }
                 }
-                catch (Exception) { }
             }
+
+            // Старые или повреждённые записи «Программы и компоненты» могли исчезнуть
+            // (например, после сбоя удаления). В стандартных каталогах и указанной через
+            // /dir папке проверяем целостный install.json этой установки.
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(preferredInstallDir)) candidates.Add(preferredInstallDir);
+            candidates.Add(InstallPlan.DefaultProgramDir(false));
+            candidates.Add(InstallPlan.DefaultProgramDir(true));
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var orderedCandidates = new List<string>();
+            foreach (string dir in candidates)
+            {
+                string full;
+                try { full = Path.GetFullPath(dir); } catch (Exception) { continue; }
+                if (seen.Add(full)) orderedCandidates.Add(full);
+            }
+
+            // Если задана папка /dir, в ней может находиться другая установка, чем та,
+            // которая зарегистрирована для текущего пользователя. Сопоставляем записи
+            // с выбранным каталогом до применения стандартного приоритета.
+            // Если пользователь указал /dir, сначала проверяем именно эту папку:
+            // запись реестра, затем маркер. Другая копия не должна блокировать её обновление.
+            if (!string.IsNullOrWhiteSpace(preferredInstallDir) && orderedCandidates.Count > 0)
+            {
+                string preferred = orderedCandidates[0];
+                var match = registered.FirstOrDefault(x => Engine.SameDirectory(x.ProgramDir, preferred));
+                if (match != null) { SetExisting(r, match, log); return; }
+                var rec = LoadExisting(preferred);
+                if (rec != null) { SetExisting(r, rec, log); return; }
+            }
+
+            // Без явного /dir приоритет у зарегистрированной установки; это предотвращает
+            // выбор устаревшей копии из стандартной папки.
+            if (registered.Count > 0) { SetExisting(r, registered[0], log); return; }
+
+            // Если запись реестра пропала, восстанавливаем обнаружение по штатному маркеру.
+            foreach (string candidate in orderedCandidates)
+            {
+                var rec = LoadExisting(candidate);
+                if (rec != null) { SetExisting(r, rec, log); return; }
+            }
+        }
+
+        static InstallRecord LoadExisting(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return null;
+            try
+            {
+                string fullDir = Path.GetFullPath(dir);
+                var rec = InstallRecord.Load(fullDir);
+                // install.json намеренно сохраняется при неудачном удалении, чтобы повторный
+                // запуск мог убрать остатки даже если launcher.exe или python.exe уже удалены.
+                return rec != null && !string.IsNullOrWhiteSpace(rec.Version) ? rec : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        static void SetExisting(SystemReport report, InstallRecord rec, Action<string> log)
+        {
+            report.Existing = rec;
+            report.ExistingDir = rec.ProgramDir;
+            if (log != null) log("Найдена установка Virtual Computer " + rec.Version + " в " + rec.ProgramDir);
         }
 
         // --- поиск Python ---------------------------------------------------
