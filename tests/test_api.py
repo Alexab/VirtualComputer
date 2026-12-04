@@ -133,3 +133,24 @@ def test_window_close_ends_program(vc):
     assert vc.running() is False
     with pytest.raises(SystemExit):
         vc.vsync()
+
+
+def test_pygame_close_stops_video_thread_before_closing_display(vc, monkeypatch):
+    import threading
+    import pygame
+
+    api = vc.api
+    api._reset()
+    thread_errors = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: thread_errors.append(args.exc_value))
+    api.start(threaded=True)
+    machine = api._machine
+    machine.config.exit_on_end = True
+
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    machine._thread.join(timeout=3)
+
+    assert not machine._thread.is_alive()
+    assert machine.quit
+    assert thread_errors == []
+    assert not pygame.display.get_init()

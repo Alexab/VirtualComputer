@@ -37,6 +37,7 @@ screenshots/
 # Установщик: кэш артефактов, промежуточные файлы и готовые .exe (в git не кладём)
 installer/.cache/
 installer/dist/
+installer/work/
 installer/windows/**/bin/
 installer/windows/**/obj/
 installer/windows/.vs/

@@ -138,7 +138,6 @@ class PygameBackend:
             t = e.type
             if t == pygame.QUIT:
                 m.on_close()
-                self.close()
                 return
             if t == pygame.KEYDOWN or t == pygame.KEYUP:
                 pressed = t == pygame.KEYDOWN

@@ -56,7 +56,8 @@ namespace VirtualComputer.Setup
             var sb = new StringBuilder();
             sb.AppendLine("Windows: " + Windows + (Is64 ? ", 64 бит" : ", 32 бит") + (IsAdmin ? ", права администратора" : ""));
             if (FreeBytes > 0) sb.AppendLine("Свободно на " + FreeDrive + ": " + (FreeBytes / (1 << 30)) + " ГБ");
-            if (Existing != null) sb.AppendLine("Установлен Virtual Computer " + Existing.Version + " в " + ExistingDir + " — будет обновлён");
+            if (Existing != null) sb.AppendLine("Найдена установка Virtual Computer " + Existing.Version + " в " + ExistingDir
+                + " — она будет заменена только при выборе этой же папки");
             foreach (var kv in PythonEnv)
                 sb.AppendLine("Внимание: задана переменная " + kv.Key + "=" + kv.Value
                               + " — на установленный Virtual Computer она не повлияет (ярлыки её убирают)");

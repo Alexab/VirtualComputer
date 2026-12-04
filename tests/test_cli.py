@@ -1,9 +1,11 @@
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 from vcomputer import cli
+from vcomputer.learning import LearningWorkspace
 
 
 def run_cli(args, cwd, **env):
@@ -15,7 +17,7 @@ def run_cli(args, cwd, **env):
 
 def test_version(tmp_path):
     r = run_cli(["--version"], tmp_path)
-    assert r.returncode == 0 and "vcomputer 0.1.0" in r.stdout
+    assert r.returncode == 0 and "vcomputer 0.1.1" in r.stdout
 
 
 def test_init_creates_and_keeps(tmp_path):
@@ -92,3 +94,51 @@ def test_plain_python_same(tmp_path):
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "40"
     assert Path(pc / "vcomputer.toml").exists()
+
+
+def test_check_json_stdout_and_exit_codes(tmp_path):
+    workspace = LearningWorkspace(tmp_path / "learning")
+    pc, _ = workspace.create_project("lesson_01_memory", "junior")
+    script = pc / "main.py"
+    script.write_text(
+        "import vcomputer as vc\nvc.put_char(0, 0, 'Ж', vc.GREEN)\n",
+        encoding="utf-8",
+    )
+    passed = run_cli(["check", "lesson_01_symbol", "--json"], pc)
+    assert passed.returncode == 0, (passed.stdout, passed.stderr)
+    passed_json = json.loads(passed.stdout)
+    assert passed_json["passed"] is True and passed_json["progress_saved"] is True
+    progress = workspace.load_progress()
+    assert "lesson_01_memory" in progress["completed"]
+    assert "memory_bytes" in progress["practiced_skills"]
+    assert progress["verified_files"]["junior:lesson_01_memory"]["sha256"]
+
+    script.write_text(
+        "import vcomputer as vc\nvc.put_char(4, 3, 'К', vc.YELLOW)\n",
+        encoding="utf-8",
+    )
+    transfer = run_cli(["check", "lesson_01_symbol_transfer", "--json"], pc)
+    assert transfer.returncode == 0, (transfer.stdout, transfer.stderr)
+    assert json.loads(transfer.stdout)["progress_saved"] is True
+    progress = workspace.load_progress()
+    assert "lesson_01_memory" in progress["mastered"]
+    assert "memory_bytes" in progress["mastered_skills"]
+    assert progress["verified_files"]["junior:lesson_01_memory"]["task_id"] == "lesson_01_symbol_transfer"
+
+    script.write_text("print('неверный ответ')\n", encoding="utf-8")
+    failed = run_cli(["check", "lesson_01_symbol", "--json"], pc)
+    assert failed.returncode == 1, (failed.stdout, failed.stderr)
+    assert json.loads(failed.stdout)["passed"] is False
+
+    script.write_text("while True: pass\n", encoding="utf-8")
+    timeout = run_cli(["check", "lesson_01_symbol", "--timeout", "0.2", "--json"], pc)
+    assert timeout.returncode == 3, (timeout.stdout, timeout.stderr)
+    assert json.loads(timeout.stdout)["code"] == 3
+
+
+def test_check_preparation_error_returns_code_2(tmp_path):
+    pc = make_pc(tmp_path)
+    result = run_cli(["check", "unknown_task", "--json"], pc)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    payload = json.loads(result.stdout)
+    assert payload["code"] == 2 and payload["passed"] is False

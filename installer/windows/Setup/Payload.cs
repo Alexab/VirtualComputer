@@ -116,6 +116,13 @@ namespace VirtualComputer.Setup
             return null;
         }
 
+        public Artifact Markdown()
+        {
+            foreach (var w in Wheels)
+                if (w.File.StartsWith("markdown-", StringComparison.OrdinalIgnoreCase)) return w;
+            return null;
+        }
+
         public void Dispose() { zip.Dispose(); }
     }
 }

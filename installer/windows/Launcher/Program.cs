@@ -16,6 +16,7 @@ namespace VirtualComputer.Setup
     ///   launcher.exe idle [файл]        редактор IDLE
     ///   launcher.exe code [папка]       VS Code
     ///   launcher.exe console [папка]    командная строка с готовыми python и vcomputer
+    ///   launcher.exe learn [папка]      локальный учебный помощник
     ///   launcher.exe setup-user         создать папку пользователя («Документы\Virtual Computer»)
     ///   launcher.exe uninstall [/quiet] удалить Virtual Computer
     ///
@@ -68,9 +69,14 @@ namespace VirtualComputer.Setup
                     case "console":
                         string consoleDir = arg ?? Path.Combine(userDir, UserData.MyComputer);
                         string hello = "title Virtual Computer & echo Virtual Computer " + rec.Version
-                                     + " & echo Команды: vcomputer run, vcomputer lesson, vcomputer examples, python & echo.";
+                                     + " & echo Команды: vcomputer run, vcomputer learn, vcomputer lesson, vcomputer check, vcomputer examples, python & echo.";
                         return Start(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
                                      new[] { "/K", "chcp 65001 > nul & " + hello }, consoleDir, rec, true, raw: true);
+                    case "learn":
+                        string learnDir = arg ?? Path.Combine(userDir, "Обучение");
+                        Directory.CreateDirectory(learnDir);
+                        return Start(rec.Python, new[] { "-E", "-s", "-m", "vcomputer", "learn", learnDir },
+                                     learnDir, rec, true);
                     case "setup-user":
                         UserData.Ensure(rec, null);
                         return 0;

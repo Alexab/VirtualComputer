@@ -1,0 +1,121 @@
+[skill_names]
+graphics_algorithms = "Графические алгоритмы"
+ring_buffers = "Кольцевые буферы"
+binary_formats = "Двоичные форматы"
+time_models = "Модели времени"
+audio_samples = "Цифровой звук"
+virtual_machines = "Интерпретаторы команд"
+
+[[units]]
+id = "lab_01_line"
+version = 1
+title = "Лабораторная: линия Брезенхэма"
+category = "lab"
+duration_minutes = 60
+objective = "Реализовать растеризацию отрезка и проверить её на граничных случаях."
+tracks = ["junior", "adult"]
+source = "courses/labs/01_line.md"
+starter = "courses/labs/starters/01_line.py"
+task = "lab_01_line"
+transfer_task = "lab_01_line_transfer"
+transfer_prompt = "Проверь алгоритм на вертикальном и обратном горизонтальном отрезках."
+skills = ["graphics_algorithms"]
+hints = ["Иди от первой точки к последней небольшими шагами.", "Храни ошибку округления и корректируй x или y, когда она пересекает границу.", "Начни с abs(dx), отрицательного abs(dy) и двух знаков направления sx/sy."]
+check_prompt = "Реализуй bresenham_line: проверь наклонный, горизонтальный и обратный отрезки."
+junior_intro = "Нарисуй путь из клеток так, чтобы он был похож на прямую."
+adult_intro = "Исследуй, как целочисленная ошибка управляет симметрией и наклоном линии."
+
+[[units]]
+id = "lab_02_ring_buffer"
+version = 1
+title = "Лабораторная: кольцевой буфер"
+category = "lab"
+duration_minutes = 60
+objective = "Сделать ограниченную очередь и корректно обработать пустое и полное состояние."
+tracks = ["junior", "adult"]
+source = "courses/labs/02_ring_buffer.md"
+starter = "courses/labs/starters/02_ring_buffer.py"
+task = "lab_02_ring_buffer"
+transfer_task = "lab_02_ring_buffer_transfer"
+transfer_prompt = "Проведи через буфер четыре новых значения при вместимости 3 и проверь пустое состояние после чтения."
+skills = ["ring_buffers", "memory_addressing"]
+hints = ["Очередь отделяет момент появления события от момента его чтения.", "Храни голову, размер и массив фиксированной длины.", "При добавлении используй (head + size) % capacity; полная очередь должна вернуть False."]
+check_prompt = "Реализуй RingBuffer и функцию ring_trace; проверь переполнение и повторное использование ячеек."
+junior_intro = "Собери небольшой почтовый ящик событий с ограниченным числом мест."
+adult_intro = "Реализуй кольцевую очередь и проверь инварианты индексов."
+
+[[units]]
+id = "lab_03_rle"
+version = 1
+title = "Лабораторная: двоичный формат и RLE"
+category = "lab"
+duration_minutes = 60
+objective = "Закодировать повторяющиеся байты и восстановить исходные данные."
+tracks = ["junior", "adult"]
+source = "courses/labs/03_rle.md"
+starter = "courses/labs/starters/03_rle.py"
+task = "lab_03_rle"
+transfer_task = "lab_03_rle_transfer"
+transfer_prompt = "Закодируй новые серии байтов и восстанови исходный список; проверь и пустой ввод."
+skills = ["binary_formats", "memory_bytes"]
+hints = ["Ищи соседние одинаковые значения.", "Запиши пару: длина серии и значение байта.", "Проверь и кодирование, и обратное декодирование на коротких последовательностях."]
+check_prompt = "Реализуй encode_runs, decode_runs и round_trip; тесты проверят точный результат RLE и восстановление."
+junior_intro = "Сократи длинные цепочки одинаковых пикселей."
+adult_intro = "Оцени корректность двоичного кодирования серий, включая пустой вход."
+
+[[units]]
+id = "lab_04_time_step"
+version = 1
+title = "Лабораторная: время и движение"
+category = "lab"
+duration_minutes = 45
+objective = "Задавать движение через прошедшее время, а не количество отрисованных кадров."
+tracks = ["junior", "adult"]
+source = "courses/labs/04_time_step.md"
+starter = "courses/labs/starters/04_time_step.py"
+task = "lab_04_time_step"
+transfer_task = "lab_04_time_step_transfer"
+transfer_prompt = "Проверь одинаковую дистанцию при новом времени и скорости кадров."
+skills = ["time_models", "game_state"]
+hints = ["Скорость измеряет расстояние за единицу времени.", "Вычисли длительность шага как frames / fps.", "Позиция после шага: x + speed * frames / fps."]
+check_prompt = "Реализуй distance_after_frames и покажи одинаковую дистанцию при 30, 60 и 120 FPS."
+junior_intro = "Заставь персонажа пройти одинаковое расстояние на разной скорости кадров."
+adult_intro = "Раздели обновление состояния и частоту его визуализации."
+
+[[units]]
+id = "lab_05_pcm"
+version = 1
+title = "Лабораторная: синтез PCM"
+category = "lab"
+duration_minutes = 60
+objective = "Построить дискретные аудиосэмплы и связать массив чисел с периодом волны."
+tracks = ["junior", "adult"]
+source = "courses/labs/05_pcm.md"
+starter = "courses/labs/starters/05_pcm.py"
+task = "lab_05_pcm"
+transfer_task = "lab_05_pcm_transfer"
+transfer_prompt = "Построй PCM-сэмплы для новых частот и числа отсчётов."
+skills = ["audio_samples", "sound_registers"]
+hints = ["Один сэмпл — одно измеренное значение сигнала.", "В синусе значение зависит от 2π × частота × время.", "Преобразуй sin(...) в целые значения амплитуды, например от −127 до 127."]
+check_prompt = "Реализуй make_samples; проверка сравнит значения на четырёх и восьми точках периода."
+junior_intro = "Создай волну из маленьких чисел и послушай её через звук компьютера."
+adult_intro = "Построй дискретный синусоидальный сигнал и проверь период и амплитуду."
+
+[[units]]
+id = "lab_06_vm"
+version = 1
+title = "Лабораторная: простая виртуальная машина"
+category = "lab"
+duration_minutes = 90
+objective = "Написать интерпретатор нескольких команд, который меняет память по программе."
+tracks = ["junior", "adult"]
+source = "courses/labs/06_vm.md"
+starter = "courses/labs/starters/06_vm.py"
+task = "lab_06_vm"
+transfer_task = "lab_06_vm_transfer"
+transfer_prompt = "Запусти новую программу LOAD, ADD, STORE, HALT и проверь итоговую память."
+skills = ["virtual_machines", "memory_bytes", "python_conditions"]
+hints = ["Команда — это имя действия и, при необходимости, адрес.", "Интерпретатору нужны аккумулятор, память и счётчик команд.", "Выполняй максимум 100 шагов; HALT завершает работу, JZ проверяет аккумулятор."]
+check_prompt = "Реализуй run(program, memory) для LOAD, STORE, ADD, JMP, JZ и HALT."
+junior_intro = "Сделай крошечного робота, который выполняет команды над числами."
+adult_intro = "Построй минимальный интерпретатор и проследи состояние процессора после каждого шага."

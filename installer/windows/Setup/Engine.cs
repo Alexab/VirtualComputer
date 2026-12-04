@@ -46,6 +46,18 @@ namespace VirtualComputer.Setup
             this.log = log;
         }
 
+        internal static bool SameDirectory(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+            string a = Path.GetFullPath(left);
+            string b = Path.GetFullPath(right);
+            string rootA = Path.GetPathRoot(a);
+            string rootB = Path.GetPathRoot(b);
+            while (a.Length > rootA.Length && (a.EndsWith("\\") || a.EndsWith("/"))) a = a.Substring(0, a.Length - 1);
+            while (b.Length > rootB.Length && (b.EndsWith("\\") || b.EndsWith("/"))) b = b.Substring(0, b.Length - 1);
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
         void Step(int percent, string text)
         {
             log.Write("== " + text);
@@ -56,6 +68,8 @@ namespace VirtualComputer.Setup
         public InstallRecord Run(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
         {
             string dir = plan.ProgramDir;
+            if (existing != null && !SameDirectory(dir, existing.ProgramDir))
+                throw new InvalidOperationException("Отказ от замены: прежняя установка находится в другой папке. Она останется без изменений.");
             bool createdDir = false;
             var rec = new InstallRecord
             {
@@ -181,6 +195,8 @@ namespace VirtualComputer.Setup
             }
             Step(pct, "pygame-ce для " + tag);
             source.Get(w, wheels, DownloadProgress(pct, pct + 10, "pygame-ce"), cancel);
+            var markdown = payload.Markdown();
+            if (markdown != null) source.Get(markdown, wheels, null, cancel);
             if (tag == "cp310")
             {
                 var t = payload.Tomli();
@@ -242,6 +258,9 @@ namespace VirtualComputer.Setup
                     "Открыть «Мой компьютер» в VS Code", rec.VsCode);
             lnk(Path.Combine(menu, "Командная строка Virtual Computer.lnk"), launcher, "console " + Proc.Quote(pc),
                 "Консоль с командами vcomputer и python", null);
+            string learnDir = Path.Combine(user, "Обучение");
+            lnk(Path.Combine(menu, "Учебный помощник.lnk"), launcher, "learn " + Proc.Quote(learnDir),
+                "Уроки Python в локальном браузере", null);
 
             // примеры: по ярлыку на каждый
             foreach (string py in Directory.GetFiles(Path.Combine(rec.ContentDir, "examples"), "*.py").OrderBy(x => x))

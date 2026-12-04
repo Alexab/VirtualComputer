@@ -108,14 +108,21 @@ namespace VirtualComputer.Setup
 
         public bool NeedsElevation(InstallPlan plan)
         {
-            return plan.AllUsers && !Report.IsAdmin;
+            bool replacingAllUsers = ExistingForPlan(plan) != null && Report.Existing.AllUsers;
+            return !Report.IsAdmin && (plan.AllUsers || replacingAllUsers);
+        }
+
+        InstallRecord ExistingForPlan(InstallPlan plan)
+        {
+            return Report.Existing != null && Engine.SameDirectory(plan.ProgramDir, Report.ExistingDir)
+                ? Report.Existing : null;
         }
 
         public InstallRecord Install(InstallPlan plan, Action<int, string> progress, CancellationToken cancel)
         {
             var engine = new Engine(Payload, new ArtifactSource(Payload, Options.Mirror, Log.Write), Log);
             if (progress != null) engine.Progress += progress;
-            Installed = engine.Run(plan, Report.Existing, cancel);
+            Installed = engine.Run(plan, ExistingForPlan(plan), cancel);
             Log.CopyTo(Path.Combine(plan.ProgramDir, "install.log"));
             return Installed;
         }

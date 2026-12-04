@@ -1,5 +1,8 @@
 """Machine — виртуальный компьютер: память, устройства, такт 60 Гц, жизненный цикл."""
 
+import base64
+import json
+import math
 import os
 import random
 import sys
@@ -13,8 +16,11 @@ from .keyboard import Keyboard
 from .memmap import (
     DISK_BUF, DISK_BUF_SIZE, DISK_CMD, DISK_FILE_SIZE, DISK_LEN, DISK_NAME,
     DISK_OFFSET, DISK_RESULT_LEN, DISK_STATUS,
-    FONT8, FONT16, FRAME_COUNTER, PALETTE, PCM_RATE, RANDOM, SND_MASTER_VOL,
-    SYS_QUIT, SYS_VERSION, TIME_MS, TXT_CUR_ON, TXT_FG, TXT_BG,
+    FONT8, FONT16, FRAME_COUNTER, KEY_STATE, MODE_GFX, MODE_RGB, MODE_TEXT,
+    MOUSE_BUTTONS, MOUSE_INSIDE, MOUSE_X, MOUSE_Y, PALETTE, PCM_RATE, PAGES,
+    RANDOM, SND_CH, SND_MASTER_VOL, SYS_QUIT, SYS_VERSION, TIME_MS, TXT_COLS,
+    TXT_CUR_ON, TXT_FG, TXT_BG, TXT_FONT_H, TXT_ROWS, VID_HEIGHT, VID_MODE, VID_SHOW,
+    VID_WIDTH,
 )
 from .memory import Memory, rd16, rd32, wr16, wr32
 from .mouse import Mouse
@@ -23,9 +29,80 @@ from .sound import SoundChip
 from .palette import default_palette_bytes
 
 
+class _InspectorTrace:
+    """Короткая запись видимых данных памяти для локального учебного инспектора."""
+
+    MAX_BYTES = 1024 * 1024
+    MAX_FRAMES = 12
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.run_id = os.environ.get("VCOMPUTER_INSPECTOR_RUN_ID")
+        self.script = os.environ.get("VCOMPUTER_INSPECTOR_SCRIPT")
+        self.snapshots = []
+
+    @staticmethod
+    def _encoded(raw):
+        return base64.b64encode(raw).decode("ascii")
+
+    def capture(self, machine):
+        d = machine.data
+        mode = d[VID_MODE]
+        width, height = rd16(d, VID_WIDTH), rd16(d, VID_HEIGHT)
+        page_no = d[VID_SHOW] & 1
+        page_base = PAGES[page_no]
+        if mode == MODE_TEXT:
+            cols, rows = rd16(d, TXT_COLS), rd16(d, TXT_ROWS)
+            raw = bytes(d[page_base:page_base + cols * rows * 4])
+            scale = 1
+        else:
+            raw = bytes(d[page_base:page_base + width * height])
+            scale = max(1, math.ceil((len(raw) / 300_000) ** 0.5))
+            if scale > 1:
+                raw = bytes(raw[y * width + x]
+                            for y in range(0, height, scale)
+                            for x in range(0, width, scale))
+        snap = {
+            "frame": rd32(d, FRAME_COUNTER), "mode": mode, "width": width, "height": height,
+            "show_page": page_no, "page_base": page_base, "scale": scale,
+            "columns": rd16(d, TXT_COLS), "rows": rd16(d, TXT_ROWS),
+            "font_height": d[TXT_FONT_H], "pixels": self._encoded(raw),
+            "palette": self._encoded(bytes(d[PALETTE:PALETTE + 768])),
+            "keys": self._encoded(bytes(d[KEY_STATE:KEY_STATE + 256])),
+            "mouse": {"x": rd16(d, MOUSE_X), "y": rd16(d, MOUSE_Y),
+                      "buttons": d[MOUSE_BUTTONS], "inside": bool(d[MOUSE_INSIDE])},
+            "sound": self._encoded(bytes(d[SND_CH:SND_CH + 64])),
+        }
+        self.snapshots.append(snap)
+        self.snapshots = self.snapshots[-self.MAX_FRAMES:]
+        self._write()
+
+    def reset(self):
+        self.snapshots.clear()
+        self._write()
+
+    def _write(self):
+        try:
+            while True:
+                payload = json.dumps({"version": 1, "run_id": self.run_id, "script": self.script,
+                                      "snapshots": self.snapshots},
+                                     separators=(",", ":")).encode("utf-8")
+                if len(payload) <= self.MAX_BYTES or len(self.snapshots) <= 1:
+                    break
+                self.snapshots.pop(0)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self.path.with_name(self.path.name + ".tmp")
+            temp.write_bytes(payload)
+            temp.replace(self.path)
+        except OSError:
+            # Запись инспектора необязательна и не должна останавливать программу.
+            pass
+
+
 class Machine:
     def __init__(self, config):
         self.config = config
+        self.check_mode = os.environ.get("VCOMPUTER_CHECK_MODE", "").lower() in ("1", "true", "yes", "on")
         self.memory = Memory()
         self.data = self.memory.data
         self.lock = threading.RLock()
@@ -45,6 +122,8 @@ class Machine:
         self.console = None
         self.frame_time_ms = 0.0
         self.fps_measured = 0.0
+        trace_path = os.environ.get("VCOMPUTER_INSPECTOR_PATH")
+        self.inspector = _InspectorTrace(trace_path) if trace_path else None
         self._thread = None
         self._stop = threading.Event()
         self._started = threading.Event()
@@ -116,7 +195,7 @@ class Machine:
             return
         self._started.set()
         try:
-            while not self._stop.is_set():
+            while not self._stop.is_set() and not self.quit:
                 self.tick()
                 self._pace()
         finally:
@@ -126,6 +205,8 @@ class Machine:
     # --- такт ---------------------------------------------------------------
 
     def _pace(self):
+        if self.check_mode:
+            return
         period = 1.0 / self.config.fps
         self._next_t += period
         now = time.perf_counter()
@@ -154,7 +235,9 @@ class Machine:
         with self.cond:
             if not self.paused:
                 wr32(d, FRAME_COUNTER, frame_no + 1)
-                wr32(d, TIME_MS, int((time.perf_counter() - self._t0) * 1000))
+                elapsed_ms = ((frame_no + 1) * 1000 // self.config.fps
+                              if self.check_mode else int((time.perf_counter() - self._t0) * 1000))
+                wr32(d, TIME_MS, elapsed_ms)
                 wr32(d, RANDOM, random.getrandbits(32))
                 max_frames = self.config.max_frames
                 if max_frames and frame_no + 1 >= max_frames:
@@ -165,6 +248,8 @@ class Machine:
         if now - self._fps_t >= 0.5:
             self.fps_measured = self._fps_n / (now - self._fps_t)
             self._fps_t, self._fps_n = now, 0
+        if self.inspector is not None and (frame_no == 0 or (frame_no + 1) % 6 == 0):
+            self.inspector.capture(self)
 
     # --- дисковый контроллер -------------------------------------------------
 
