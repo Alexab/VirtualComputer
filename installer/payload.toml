@@ -1,0 +1,71 @@
+# Закреплённые артефакты установщика Virtual Computer.
+#
+# Каждый файл проверяется по SHA-256. url — первоисточник, mirror — имя файла в релизах проекта
+# (полный адрес: release.mirror_base + mirror). Полный установщик несёт эти файлы внутри,
+# lite — скачивает их при установке.
+
+[release]
+# {version} заменяется версией сборки (git describe, см. build/version.py)
+mirror_base = "https://github.com/Alexab/VirtualComputer/releases/download/{version}/"
+page = "https://github.com/Alexab/VirtualComputer/releases"
+full_installer = "VirtualComputerSetup-{version}-x64.exe"
+lite_installer = "VirtualComputerSetup-{version}-x64-web.exe"
+
+[python]
+# Переносимый Python из python-build-standalone (с tkinter и IDLE)
+version = "3.13.18"
+tag = "cp313"
+file = "cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+mirror = "cpython-3.13.18-20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+sha256 = "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10"
+size = 48616498
+
+[[wheels]]
+file = "pygame_ce-2.5.8-cp310-cp310-win_amd64.whl"
+python = "cp310"
+url = "https://files.pythonhosted.org/packages/0a/ab/cb70e088badbe81514560c7bf432857c2a95e2be78a19764f8b7fb7ca41d/pygame_ce-2.5.8-cp310-cp310-win_amd64.whl"
+sha256 = "15a408aa324c7d3f465a80595a0cf2525c74ef147479a7b37322dbc1d99b8edf"
+size = 9667294
+
+[[wheels]]
+file = "pygame_ce-2.5.8-cp311-cp311-win_amd64.whl"
+python = "cp311"
+url = "https://files.pythonhosted.org/packages/e7/68/54cbebea295bbd9598604e3b4c3ef2aff75df1612482c2d102963151096c/pygame_ce-2.5.8-cp311-cp311-win_amd64.whl"
+sha256 = "0f75f6cf17607e380687aa5551c46aa830c8037b2950c71e48be8891ddc737da"
+size = 9666898
+
+[[wheels]]
+file = "pygame_ce-2.5.8-cp312-cp312-win_amd64.whl"
+python = "cp312"
+url = "https://files.pythonhosted.org/packages/81/13/2bba0ebe563047ae9de68dc05656dc0bfa9394c60970548b06d2f2e106c5/pygame_ce-2.5.8-cp312-cp312-win_amd64.whl"
+sha256 = "2cfe8afe1e7955780f0bd4f01d65f1b4903f561407052081cfcec31e80957c3c"
+size = 9668595
+
+[[wheels]]
+file = "pygame_ce-2.5.8-cp313-cp313-win_amd64.whl"
+python = "cp313"
+url = "https://files.pythonhosted.org/packages/c0/1b/da9186e5b88714c16fdb23bc4ba0bca4a75c21e3a5cf9607765773f68d22/pygame_ce-2.5.8-cp313-cp313-win_amd64.whl"
+sha256 = "f495b0eb7a5c54c59da58e964bc7f68073c3f43cf307729fd48309104a04c190"
+size = 9668342
+
+[[wheels]]
+file = "pygame_ce-2.5.8-cp314-cp314-win_amd64.whl"
+python = "cp314"
+url = "https://files.pythonhosted.org/packages/f1/31/92d32a9bf9b78e9ef10cec7224e2f00efc957757505822af8dc4225e9b41/pygame_ce-2.5.8-cp314-cp314-win_amd64.whl"
+sha256 = "b4c2e28c201240199356952e6bd0221969d2eb8a1a15c3454d77db209bad7891"
+size = 9833757
+
+[[wheels]]
+file = "tomli-2.5.0-py3-none-any.whl"
+python = "cp310"
+url = "https://files.pythonhosted.org/packages/60/3f/3e3f8fd0919249b0200c80fbc4f9a1e70be19f9883da71dfb7f8b9ab8aca/tomli-2.5.0-py3-none-any.whl"
+sha256 = "32a7b79ac57a2e83670ce329ccf675798bc5a2094783a63676866b70503f2e2b"
+size = 14765
+
+[[wheels]]
+file = "markdown-3.11.4-py3-none-any.whl"
+python = "any"
+url = "https://files.pythonhosted.org/packages/61/54/188fcc228c71a4ae33244008af08c2e7b1945b657390f56d82dfbe4059f0/markdown-3.11.4-py3-none-any.whl"
+sha256 = "2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075"
+size = 119551

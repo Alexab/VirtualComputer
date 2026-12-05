@@ -1,0 +1,444 @@
+schema_version = 1
+
+[skill_names]
+python_run = "Запуск программы"
+python_values = "Значения и переменные"
+python_conditions = "Условия"
+python_loops = "Циклы"
+python_functions = "Функции"
+python_lists = "Списки"
+keyboard_input = "Клавиатурный ввод"
+memory_bytes = "Байты памяти"
+text_video = "Текстовая видеопамять"
+memory_addressing = "Адреса памяти"
+pixel_video = "Пиксельная видеопамять"
+palette_rgb = "Палитра RGB"
+drawing_functions = "Функции рисования"
+graphics_algorithms = "Графические алгоритмы"
+sprites = "Спрайты и прозрачность"
+animation = "Кадровая анимация"
+double_buffer = "Двойная буферизация"
+mouse_input = "Мышь и координаты"
+sound_registers = "Звуковые регистры"
+game_state = "Состояние игры"
+font_bits = "Биты глифа"
+disk_files = "Файлы виртуального диска"
+independent_project = "Самостоятельный проект"
+
+[[units]]
+id = "python_01_start"
+title = "Запусти первую программу"
+category = "python"
+duration_minutes = 10
+objective = "Сохранить файл Python и увидеть результат его запуска."
+tracks = ["junior", "adult"]
+source = "courses/python_01.md"
+starter = "courses/starters/python_01.py"
+task = "python_01_greeting"
+transfer_task = "python_01_greeting_transfer"
+transfer_prompt = "Замени приветствие на «Сегодня я написал свою программу!» и проверь точный вывод."
+skills = ["python_run"]
+junior_intro = "Измени короткое приветствие и запусти программу."
+adult_intro = "Разберись, где Python читает файл и куда выводит результат."
+
+[[units]]
+id = "python_02_values"
+title = "Значения и переменные"
+category = "python"
+duration_minutes = 15
+objective = "Сохранить значение в переменной и использовать его в вычислении."
+tracks = ["junior", "adult"]
+source = "courses/python_02.md"
+starter = "courses/starters/python_02.py"
+task = "python_02_result"
+transfer_task = "python_02_result_transfer"
+transfer_prompt = "Измени значения переменных так, чтобы их произведение было 42. Не подставляй ответ напрямую."
+skills = ["python_values"]
+junior_intro = "Поменяй значения и посмотри, как изменится результат."
+adult_intro = "Проследи присваивание, выражение и вывод результата."
+
+[[units]]
+id = "python_03_conditions"
+title = "Ввод и условия"
+category = "python"
+duration_minutes = 20
+objective = "Прочитать ответ пользователя и выбрать действие через if/else."
+tracks = ["junior", "adult"]
+source = "courses/python_03.md"
+starter = "courses/starters/python_03.py"
+task = "python_03_branch"
+transfer_task = "python_03_branch_transfer"
+transfer_prompt = "Проверь отдельной веткой ответ «да» и выведи точную фразу «Запускаем игру»."
+skills = ["python_conditions", "keyboard_input"]
+check_prompt = "В проверке программа получит ответ «может быть». Для него нужна отдельная фраза, отличная от обоих остальных ответов."
+junior_intro = "Ответь на вопрос программы и добавь собственный вариант."
+adult_intro = "Изучи границу между текстовым вводом и логическим условием."
+
+[[units]]
+id = "python_04_loops"
+title = "Повторение и циклы"
+category = "python"
+duration_minutes = 20
+objective = "Повторить действие заданное число раз и остановить цикл по условию."
+tracks = ["junior", "adult"]
+source = "courses/python_04.md"
+starter = "courses/starters/python_04.py"
+task = "python_04_eight_steps"
+transfer_task = "python_04_eight_steps_transfer"
+transfer_prompt = "Выведи ровно три строки: шаги 3, 4 и 5."
+skills = ["python_loops"]
+check_prompt = "Измени программу так, чтобы она вывела шаги от 0 до 7 включительно."
+junior_intro = "Нарисуй узор, меняя количество шагов."
+adult_intro = "Сравни for и while и определи условие завершения."
+
+[[units]]
+id = "python_05_functions"
+title = "Свои функции"
+category = "python"
+duration_minutes = 25
+objective = "Создать функцию с параметром и повторно использовать её."
+tracks = ["junior", "adult"]
+source = "courses/python_05.md"
+starter = "courses/starters/python_05.py"
+task = "python_05_double"
+transfer_task = "python_05_double_transfer"
+transfer_prompt = "Оставь функцию double и проверь её на новых положительных и отрицательных числах."
+skills = ["python_functions"]
+check_prompt = "Создай функцию double(number), которая возвращает удвоенное число, и выведи результат для 12."
+junior_intro = "Собери повторяемый инструмент для рисования."
+adult_intro = "Выдели повторяемый код в функцию и задай ей входные параметры."
+
+[[units]]
+id = "python_06_lists"
+title = "Списки и элементы"
+category = "python"
+duration_minutes = 25
+objective = "Хранить несколько значений в списке и обработать их циклом."
+tracks = ["junior", "adult"]
+source = "courses/python_06.md"
+starter = "courses/starters/python_06.py"
+task = "python_06_inventory"
+transfer_task = "python_06_inventory_transfer"
+transfer_prompt = "Добавь предмет «фонарь» в список items и выведи весь список по одному предмету."
+skills = ["python_lists", "python_loops"]
+check_prompt = "Добавь предмет «компас» в список и выведи все предметы по одному."
+junior_intro = "Собери предметы в инвентарь и выведи их по одному."
+adult_intro = "Используй список и индексы для хранения последовательности данных."
+
+[[units]]
+id = "lesson_01_memory"
+title = "Память и первый символ"
+category = "hardware"
+duration_minutes = 20
+objective = "Записать символ и его цвет в текстовую видеопамять."
+tracks = ["junior", "adult"]
+source = "lessons/01_memory/lesson.md"
+starter = "lessons/01_memory/start.py"
+task = "lesson_01_symbol"
+transfer_task = "lesson_01_symbol_transfer"
+transfer_prompt = "Запиши жёлтую букву К в клетку (4, 3)."
+skills = ["memory_bytes", "text_video"]
+hints = ["Текстовая видеопамять начинается с адреса VIDEO0.", "Для каждой клетки запиши код символа и цвет переднего плана.", "Используй vc.put_char(0, 0, 'Ж', vc.GREEN) или запиши те же байты вручную."]
+check_prompt = "В клетке (0, 0) должен быть символ Ж зелёного цвета. Измени main.py и нажми «Проверить»."
+junior_intro = "Поставь нужный символ на экран и раскрась его."
+adult_intro = "Сопоставь адрес, 16-битный символ и байты атрибутов клетки."
+
+[[units]]
+id = "lesson_02_symbols"
+title = "Символы и рамки"
+category = "hardware"
+duration_minutes = 25
+objective = "Использовать циклы для построения рамки в видеопамяти."
+tracks = ["junior", "adult"]
+source = "lessons/02_symbols/lesson.md"
+starter = "lessons/02_symbols/start.py"
+task = "lesson_02_frame"
+transfer_task = "lesson_02_frame_transfer"
+transfer_prompt = "Нарисуй рамку с левым верхним углом (5, 3), шириной 8 и высотой 6 клеток."
+skills = ["python_loops", "memory_addressing", "text_video"]
+hints = ["Найди адрес клетки по номеру строки и столбца.", "Сначала пройди циклом верх и низ, потом левую и правую стороны.", "Поставь углы отдельно: (2,2), (13,2), (2,6), (13,6). Между ними используй ─ и │."]
+check_prompt = "Нарисуй рамку символами ┌, ─, ┐, │, └ и ┘: левый верхний угол (2, 2), ширина 12 клеток, высота 5."
+junior_intro = "Построй рамку вокруг короткого сообщения."
+adult_intro = "Рассчитай шаг клетки и заполни границы циклами."
+
+[[units]]
+id = "lesson_03_console"
+title = "Консоль и ввод"
+category = "hardware"
+duration_minutes = 30
+objective = "Принять строку с клавиатуры и обработать ответ."
+tracks = ["junior", "adult"]
+source = "lessons/03_console/lesson.md"
+starter = "lessons/03_console/start.py"
+task = "lesson_03_guess"
+transfer_task = "lesson_03_guess_transfer"
+transfer_prompt = "Число изменилось на 17. Обработай ввод и выведи «Попыток: 1» после победы."
+skills = ["keyboard_input", "python_conditions"]
+hints = ["В режиме проверки программа получит строку «50» и нажатие Enter.", "Проверь, что ответ читается через vc.read_line(), затем преобразуется в число.", "Случайное число проверки закреплено равным 50. Сравни его с введённым ответом."]
+check_prompt = "В проверочной попытке число равно 50. Обработай ответ и выведи «Попыток: 1» после победы."
+junior_intro = "Доработай игру «Угадай число»."
+adult_intro = "Проследи очередь символов, строковый ввод и проверку значения."
+
+[[units]]
+id = "lesson_04_pixel"
+title = "Графика и первый пиксель"
+category = "hardware"
+duration_minutes = 25
+objective = "Записать цвет по адресу пикселя, вычисленному из координат."
+tracks = ["junior", "adult"]
+source = "lessons/04_pixel/lesson.md"
+starter = "lessons/04_pixel/start.py"
+task = "lesson_04_pixel"
+transfer_task = "lesson_04_pixel_transfer"
+transfer_prompt = "Поставь красный пиксель в точку (25, 19)."
+skills = ["memory_addressing", "pixel_video"]
+hints = ["Сначала включи режим MODE_GFX.", "Адрес точки равен VIDEO0 + y * ширина + x.", "Для (10, 10) запиши vc.GREEN в vc.VIDEO0 + 10 * vc.width() + 10."]
+check_prompt = "В графическом режиме установи цвет GREEN в пикселе (10, 10)."
+junior_intro = "Добавь цветную точку и собери из неё маленький рисунок."
+adult_intro = "Проверь формулу адреса и влияние ширины на смещение по строкам."
+
+[[units]]
+id = "lesson_05_palette"
+version = 1
+title = "Цвет и палитра"
+category = "hardware"
+duration_minutes = 25
+objective = "Различить индекс цвета в пикселе и значение RGB в палитре."
+tracks = ["junior", "adult"]
+source = "lessons/05_palette/lesson.md"
+starter = "lessons/05_palette/start.py"
+task = "lesson_05_palette"
+transfer_task = "lesson_05_palette_transfer"
+transfer_prompt = "Установи для цвета с индексом 5 значение RGB (240, 80, 40)."
+skills = ["palette_rgb", "pixel_video"]
+hints = ["Пиксель хранит номер цвета, а не три значения RGB.", "Адрес палитры для индекса i: PALETTE + 3*i.", "Установи vc.set_color(12, 20, 180, 240); сами пиксели оставь с индексом 12."]
+check_prompt = "Установи для палитры цвета 12 значения RGB (20, 180, 240)."
+junior_intro = "Поменяй цвет нескольких точек одним действием."
+adult_intro = "Сравни байт пикселя с тремя байтами цветовой таблицы."
+
+[[units]]
+id = "lesson_06_functions"
+version = 1
+title = "Функции рисования"
+category = "hardware"
+duration_minutes = 25
+objective = "Вынести формулу адреса пикселя в функцию с параметрами."
+tracks = ["junior", "adult"]
+source = "lessons/06_functions/lesson.md"
+starter = "lessons/06_functions/start.py"
+task = "lesson_06_pixel_address"
+transfer_task = "lesson_06_pixel_address_transfer"
+transfer_prompt = "Проверь формулу адреса на новых координатах для ширины 80, 320 и 640."
+skills = ["drawing_functions", "memory_addressing"]
+hints = ["Параметры x и y — координаты, width — ширина строки.", "Следующая строка начинается через width байтов.", "Возвращай y * width + x и проверь координаты на ширинах 160, 320 и 640."]
+check_prompt = "Создай pixel_address(x, y, width), которая возвращает смещение относительно VIDEO0."
+junior_intro = "Сделай короткий инструмент, который можно вызывать для каждой точки."
+adult_intro = "Проверь формулу на разных ширинах экрана и граничных координатах."
+
+[[units]]
+id = "lesson_07_shapes"
+version = 1
+title = "Линии и фигуры"
+category = "hardware"
+duration_minutes = 30
+objective = "Построить диагональную линию и окружность целочисленными координатами."
+tracks = ["junior", "adult"]
+source = "lessons/07_shapes/lesson.md"
+starter = "lessons/07_shapes/start.py"
+task = "lesson_07_diagonal"
+transfer_task = "lesson_07_diagonal_transfer"
+transfer_prompt = "Проведи красную линию Брезенхэма от (4, 5) до (8, 7)."
+skills = ["graphics_algorithms", "pixel_video"]
+hints = ["Начни с двух известных концов линии.", "Меняй x на каждом шаге, а y — когда ошибка накопилась.", "Проверь точки (10,10), (11,11), (12,11), (13,12), (14,12) цветом RED."]
+check_prompt = "Нарисуй короткий диагональный отрезок Брезенхэмом от (10,10) до (14,12), цвет RED."
+junior_intro = "Соедини точки и нарисуй круглую цель."
+adult_intro = "Проследи целочисленную ошибку шага на наклонной линии."
+
+[[units]]
+id = "lesson_08_sprites"
+version = 1
+title = "Спрайты"
+category = "hardware"
+duration_minutes = 25
+objective = "Нарисовать символьный спрайт с прозрачным фоном."
+tracks = ["junior", "adult"]
+source = "lessons/08_sprites/lesson.md"
+starter = "lessons/08_sprites/start.py"
+task = "lesson_08_sprite"
+transfer_task = "lesson_08_sprite_transfer"
+transfer_prompt = "Нарисуй синий спрайт с цветными клетками в новом месте вокруг (30, 40)."
+skills = ["sprites", "pixel_video"]
+hints = ["Задай рисунок несколькими строками одинаковой ширины.", "Свяжи знак # с номером цвета.", "Оставь точки прозрачными; у спрайта на (20,20) цветные клетки будут в (21,20) и (20,21)."]
+check_prompt = "Нарисуй маленький зелёный спрайт на координатах (20,20), оставив фон прозрачным."
+junior_intro = "Собери персонажа из цветных клеток."
+adult_intro = "Проверь отсечение координат и правило прозрачной ячейки."
+
+[[units]]
+id = "lesson_09_animation"
+version = 1
+title = "Анимация"
+category = "hardware"
+duration_minutes = 30
+objective = "Изменять положение объекта между кадрами и очищать прежнее изображение."
+tracks = ["junior", "adult"]
+source = "lessons/09_animation/lesson.md"
+starter = "lessons/09_animation/start.py"
+task = "lesson_09_motion"
+transfer_task = "lesson_09_motion_transfer"
+transfer_prompt = "Проверь движение точки на кадрах 5, 20 и 45; она продолжает смещаться на пиксель за кадр."
+skills = ["animation", "pixel_video"]
+hints = ["Один проход цикла — один новый кадр.", "Перед новым рисунком очисти предыдущую страницу.", "Сними положение точки на кадрах 2, 31 и 61; она должна быть в x=10, 39 и 69."]
+check_prompt = "Передвигай жёлтую точку на один пиксель вправо за каждый кадр."
+junior_intro = "Оживи точку или мяч последовательностью кадров."
+adult_intro = "Свяжи состояние объекта с номером кадра и временем."
+
+[[units]]
+id = "lesson_10_pages"
+version = 1
+title = "Две видеостраницы"
+category = "hardware"
+duration_minutes = 25
+objective = "Показывать завершённый кадр переключением видеостраниц."
+tracks = ["junior", "adult"]
+source = "lessons/10_pages/lesson.md"
+starter = "lessons/10_pages/start.py"
+task = "lesson_10_page_flip"
+transfer_task = "lesson_10_page_flip_transfer"
+transfer_prompt = "На кадре 4 покажи зелёный пиксель на странице 0, а на кадре 5 — жёлтый на странице 1, в точке (25, 22)."
+skills = ["double_buffer", "pixel_video"]
+hints = ["Начальная видимая страница имеет номер 0.", "Нарисуй красную точку и вызови flip().", "Во второй странице нарисуй синюю точку в том же месте и снова вызови flip()."]
+check_prompt = "В кадре 2 покажи красную точку на странице 0, в кадре 3 — синюю на странице 1."
+junior_intro = "Спрячь рисунок на второй странице и покажи готовым."
+adult_intro = "Проследи регистры VID_SHOW и VID_DRAW при первом и втором flip()."
+
+[[units]]
+id = "lesson_11_keyboard"
+version = 1
+title = "Клавиатура"
+category = "hardware"
+duration_minutes = 25
+objective = "Обработать событие нажатия клавиши из очереди ввода."
+tracks = ["junior", "adult"]
+source = "lessons/11_keyboard/lesson.md"
+starter = "lessons/11_keyboard/start.py"
+task = "lesson_11_space"
+transfer_task = "lesson_11_space_transfer"
+transfer_prompt = "Обработай нажатие клавиши A и выведи «Выбран левый ход»."
+skills = ["keyboard_input", "python_conditions"]
+hints = ["vc.read_key() возвращает пару code, pressed или None.", "Событие пробела имеет код vc.KEY_SPACE.", "Покажи «Прыжок!» только если code равен KEY_SPACE и pressed истинно."]
+check_prompt = "Проверочная среда отправит одно нажатие пробела. Выведи «Прыжок!» на текстовый экран."
+junior_intro = "Добавь герою действие на пробел."
+adult_intro = "Сравни состояние клавиши и очередь событий; обработай только нажатие."
+
+[[units]]
+id = "lesson_12_mouse"
+version = 1
+title = "Мышь"
+category = "hardware"
+duration_minutes = 25
+objective = "Использовать координаты, кнопку и признак нахождения указателя над экраном."
+tracks = ["junior", "adult"]
+source = "lessons/12_mouse/lesson.md"
+starter = "lessons/12_mouse/start.py"
+task = "lesson_12_mouse_pixel"
+transfer_task = "lesson_12_mouse_pixel_transfer"
+transfer_prompt = "При клике мышью нарисуй красный пиксель в новой точке (40, 30)."
+skills = ["mouse_input", "pixel_video"]
+hints = ["vc.mouse_pos() возвращает x и y виртуального экрана.", "Проверь BTN_LEFT и mouse_inside() до рисования.", "Запиши vc.BLUE по адресу VIDEO0 + y * vc.width() + x."]
+check_prompt = "Проверочная среда нажмёт левую кнопку в точке (12,20). Поставь там синий пиксель."
+junior_intro = "Нарисуй цветную точку под мышью."
+adult_intro = "Проверь координатную систему, регистры кнопок и граничные значения."
+
+[[units]]
+id = "lesson_13_sound"
+version = 1
+title = "Звук"
+category = "hardware"
+duration_minutes = 25
+objective = "Настроить частоту, форму волны и длительность звукового канала."
+tracks = ["junior", "adult"]
+source = "lessons/13_sound/lesson.md"
+starter = "lessons/13_sound/start.py"
+task = "lesson_13_sine"
+transfer_task = "lesson_13_sine_transfer"
+transfer_prompt = "Настрой канал 1 на синус 440 Гц длительностью 350 мс."
+skills = ["sound_registers"]
+hints = ["Звук занимает отдельные 16 байтов регистров на канал.", "У канала 0 частота хранится по адресу SND_CH.", "Вызови tone(0, 660, 200, wave=SINE); SINE равен 3."]
+check_prompt = "Включи на канале 0 синусоидальный звук 660 Гц длительностью 200 мс."
+junior_intro = "Сделай эффект для прыжка или найденной монеты."
+adult_intro = "Сопоставь вызов API с частотой, формой волны и длительностью в регистрах."
+
+[[units]]
+id = "lesson_14_game"
+version = 1
+title = "Игра «Змейка»"
+category = "hardware"
+duration_minutes = 40
+objective = "Представить игровое состояние, цель и границы поля."
+tracks = ["junior", "adult"]
+source = "lessons/14_game/lesson.md"
+starter = "lessons/14_game/start.py"
+task = "lesson_14_game_state"
+transfer_task = "lesson_14_game_state_transfer"
+transfer_prompt = "Перенеси змейку и цель: змейка начинается в (60, 40), цель находится в (70, 50)."
+skills = ["game_state", "sprites", "keyboard_input"]
+hints = ["Храни сегменты змейки списком пар координат.", "Проверь голову после перемещения.", "Отдельно нарисуй тело, цель и рамку игрового поля."]
+check_prompt = "Создай игровое поле, зелёную змейку и красную цель."
+junior_intro = "Собери знакомую игру из маленьких частей."
+adult_intro = "Раздели состояние, ввод, правила столкновения и отрисовку."
+
+[[units]]
+id = "lesson_15_font"
+version = 1
+title = "Шрифт и биты"
+category = "hardware"
+duration_minutes = 25
+objective = "Изменить строку глифа через битовую маску в памяти шрифта."
+tracks = ["junior", "adult"]
+source = "lessons/15_font/lesson.md"
+starter = "lessons/15_font/start.py"
+task = "lesson_15_glyph"
+transfer_task = "lesson_15_glyph_transfer"
+transfer_prompt = "Запиши байт 0x38 в пятую строку глифа B."
+skills = ["font_bits", "memory_bytes"]
+hints = ["FONT8 — начало шрифта 8×8.", "Один глиф занимает восемь байтов.", "Верхняя строка A начинается с FONT8 + ord('A') * 8; запиши туда 0x7C."]
+check_prompt = "Запиши 0x7C в верхнюю строку глифа A."
+junior_intro = "Нарисуй верхнюю линию буквы битовой маской."
+adult_intro = "Разбери отображение кодовой точки на восемь байтов глифа."
+
+[[units]]
+id = "lesson_16_files"
+version = 1
+title = "Файлы и сохранение"
+category = "hardware"
+duration_minutes = 30
+objective = "Сохранить текст на виртуальном диске и проверить чтение файла."
+tracks = ["junior", "adult"]
+source = "lessons/16_files/lesson.md"
+starter = "lessons/16_files/start.py"
+task = "lesson_16_record"
+transfer_task = "lesson_16_record_transfer"
+transfer_prompt = "Сохрани в best.txt текст «лучший=300» на виртуальный диск."
+skills = ["disk_files"]
+hints = ["Файлы проекта изолированы в vc.disk.", "Используй save_text(name, text), затем load_text(name).", "Сохрани в record.txt строку «рекорд=120»."]
+check_prompt = "Сохрани в record.txt текст «рекорд=120» на виртуальном диске."
+junior_intro = "Запомни рекорд, чтобы он сохранился после закрытия игры."
+adult_intro = "Проверь формат записи, чтение и обработку отсутствующего/повреждённого файла."
+
+[[units]]
+id = "lesson_17_project"
+version = 1
+title = "Самостоятельный проект"
+category = "project"
+duration_minutes = 60
+objective = "Создать, проверить и объяснить собственную игру на Virtual Computer."
+tracks = ["junior", "adult"]
+source = "lessons/17_project/lesson.md"
+starter = "lessons/17_project/start.py"
+task = "lesson_17_project"
+check_level = "transfer"
+skills = ["independent_project", "game_state", "memory_addressing"]
+hints = ["Сначала выбери одну цель и один экран.", "Опиши состояние игры и обработку одного действия.", "Оформи в project.md правила, связь с памятью и своё изменение; затем попроси партнёра протестировать игру."]
+check_prompt = "Закончи игру и заполни project.md разделами «Как играть», «Что происходит в памяти» и «Моё изменение»."
+junior_intro = "Выбери идею игры и измени заготовку по-своему."
+adult_intro = "Спроектируй независимые части игры и объясни одно изменение в видеопамяти."

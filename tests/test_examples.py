@@ -48,4 +48,4 @@ def test_lesson_runs(pc, number):
 def test_lists(pc):
     assert "snake" in run(["examples"], pc).stdout
     assert "Урок 1" in run(["lesson"], pc).stdout
-    assert len(EXAMPLES) >= 5 and len(LESSONS) >= 4
+    assert len(EXAMPLES) >= 5 and len(LESSONS) >= 17

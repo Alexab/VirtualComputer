@@ -1,8 +1,10 @@
-"""Команда vcomputer: init, run, info, --version."""
+"""Команда vcomputer: запуск компьютера, учебный помощник, уроки и примеры."""
 
 import argparse
+import json
 import os
 import runpy
+import subprocess
 import sys
 import traceback
 from importlib import resources
@@ -224,6 +226,121 @@ def cmd_lesson(args):
     return EXIT_OK
 
 
+# --- интерактивное обучение ------------------------------------------------------
+
+def cmd_learn(args):
+    from .learning import LearningError, start_learning
+
+    if args.folder:
+        folder = Path(args.folder)
+    else:
+        pc = _target_folder()
+        folder = pc / "Обучение"
+    try:
+        start_learning(folder, track=args.track, open_browser=not args.no_browser,
+                       launcher_ready=args.launcher_ready, desktop=args.desktop)
+    except (LearningError, OSError, RuntimeError) as e:
+        say(f"Не удалось запустить учебный помощник: {e}")
+        return EXIT_CONFIG
+    return EXIT_OK
+
+
+def cmd_desktop(args):
+    if not sys.platform.startswith("linux"):
+        say("Команда desktop install/remove предназначена для Linux.")
+        return EXIT_CONFIG
+    target = Path(args.file).expanduser().resolve() if args.file else Path.home() / ".local" / "share" / "applications" / "virtualcomputer-learn.desktop"
+    if args.action == "remove":
+        try:
+            target.unlink(missing_ok=True)
+            say(f"Ярлык удалён: {target}")
+            return EXIT_OK
+        except OSError as e:
+            say(f"Не удалось удалить ярлык: {e}")
+            return EXIT_CONFIG
+    workspace = Path(args.workspace).expanduser().resolve() if args.workspace else (_target_folder() / "Обучение").resolve()
+    def desktop_arg(value):
+        text = str(value).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
+        return '"' + text + '"'
+    command = " ".join((desktop_arg(sys.executable), "-m", "vcomputer", "learn", "--desktop", desktop_arg(workspace)))
+    content = ("[Desktop Entry]\nType=Application\nName=Virtual Computer\n"
+               "Comment=Открыть учебный помощник и программы Python\n"
+               "Exec=" + command + "\nTerminal=false\nCategories=Education;Development;\n")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_suffix(target.suffix + ".tmp")
+        temp.write_text(content, encoding="utf-8")
+        temp.chmod(0o600)
+        os.replace(temp, target)
+        say(f"Ярлык создан: {target}")
+        return EXIT_OK
+    except OSError as e:
+        say(f"Не удалось установить ярлык: {e}")
+        return EXIT_CONFIG
+
+
+def _record_learning_check(task_id, script, project_root, result):
+    """Сохранить результат CLI-проверки, если скрипт принадлежит учебному проекту."""
+    if not result.get("passed"):
+        return False
+    from .learning import LearningError, LearningWorkspace
+
+    for candidate in (project_root, *project_root.parents):
+        progress = candidate / ".vcomputer" / "progress.json"
+        if not progress.is_file():
+            continue
+        try:
+            relative = script.parent.relative_to(candidate)
+            if len(relative.parts) < 3 or relative.parts[0] != "work":
+                continue
+            track, ident = relative.parts[1:3]
+            workspace = LearningWorkspace(candidate)
+            unit = workspace.units.get(ident)
+            if (track not in ("junior", "adult") or not unit or
+                    task_id not in {unit.get("task"), unit.get("transfer_task")}):
+                continue
+            if workspace.project_dir(ident, track) != script.parent:
+                continue
+            workspace.record_check(ident, result, track, script)
+            return True
+        except (LearningError, OSError, ValueError):
+            continue
+    return False
+
+
+def cmd_check(args):
+    from .checking import check_task
+    from .learning import LearningError
+
+    cfg_path = _config.find_config()
+    if cfg_path is None:
+        say("Не найдена vcomputer.toml. Открой учебный проект или создай компьютер командой vcomputer init.")
+        return EXIT_CONFIG
+    root = cfg_path.parent.resolve()
+    script = Path(args.script or "main.py")
+    if not script.is_absolute():
+        script = root / script
+    script = script.resolve()
+    try:
+        script.relative_to(root)
+    except ValueError:
+        say("Файл проверки должен находиться внутри папки компьютера.")
+        return EXIT_CONFIG
+    try:
+        result = check_task(args.task_id, script, root, timeout=args.timeout)
+    except (LearningError, OSError, subprocess.SubprocessError) as e:
+        result = {"passed": False, "code": EXIT_CONFIG, "message": str(e)}
+    result["progress_saved"] = _record_learning_check(args.task_id, script, root, result)
+    if args.json:
+        say(json.dumps(result, ensure_ascii=False), sys.stdout)
+    else:
+        say(result.get("message", "Проверка завершилась."),
+            sys.stdout if result.get("passed") else sys.stderr)
+        if result.get("details"):
+            say(result["details"], sys.stderr)
+    return int(result.get("code", EXIT_PROGRAM if not result.get("passed") else EXIT_OK))
+
+
 # --- info ------------------------------------------------------------------------
 
 def cmd_info(args):
@@ -294,6 +411,27 @@ def build_parser():
     pl.add_argument("number", nargs="?", type=int, help="номер урока")
     pl.add_argument("--force", action="store_true", help="перезаписать файлы урока")
     pl.set_defaults(func=cmd_lesson)
+
+    plearn = sub.add_parser("learn", help="локальный учебный помощник в браузере")
+    plearn.add_argument("folder", nargs="?", help="папка ученика (по умолчанию: Обучение рядом с компьютером)")
+    plearn.add_argument("--track", choices=("junior", "adult"), help="маршрут: junior или adult")
+    plearn.add_argument("--no-browser", action="store_true", help="не открывать браузер автоматически")
+    plearn.add_argument("--launcher-ready", action="store_true", help=argparse.SUPPRESS)
+    plearn.add_argument("--desktop", action="store_true", help="запуск для графического ярлыка Linux с повторным открытием страницы")
+    plearn.set_defaults(func=cmd_learn)
+
+    pdesktop = sub.add_parser("desktop", help="установить или удалить ярлык Linux")
+    pdesktop.add_argument("action", choices=("install", "remove"))
+    pdesktop.add_argument("--workspace", help="папка работ для ярлыка")
+    pdesktop.add_argument("--file", help=argparse.SUPPRESS)
+    pdesktop.set_defaults(func=cmd_desktop)
+
+    pcheck = sub.add_parser("check", help="проверить решение учебного задания")
+    pcheck.add_argument("task_id", help="идентификатор задания, указанный в уроке")
+    pcheck.add_argument("--script", help="файл ученика (по умолчанию main.py)")
+    pcheck.add_argument("--timeout", type=float, default=15, help="ограничение времени проверки в секундах")
+    pcheck.add_argument("--json", action="store_true", help="вывести структурированный результат JSON")
+    pcheck.set_defaults(func=cmd_check)
 
     pn = sub.add_parser("info", help="настройки и сведения о компьютере")
     pn.set_defaults(func=cmd_info)

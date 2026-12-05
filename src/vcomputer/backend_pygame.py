@@ -82,9 +82,59 @@ class PygameBackend:
         self._make_window()
         if self.m.config.fullscreen:
             self.toggle_fullscreen()
+        if os.name == "nt" and os.environ.get("VCOMPUTER_LAUNCHED_FROM_HELPER") == "1":
+            self._focus_from_helper()
         pygame.key.set_repeat(400, 35)
         pygame.key.start_text_input()
         self.update_title()
+
+    def _focus_from_helper(self):
+        """Активировать окно учебной программы поверх браузера."""
+        try:
+            import ctypes
+            info = pygame.display.get_wm_info()
+            handle = info.get("window")
+            if handle:
+                user32 = ctypes.windll.user32
+                kernel32 = ctypes.windll.kernel32
+                hwnd = ctypes.c_void_p(handle)
+                user32.GetForegroundWindow.restype = ctypes.c_void_p
+                user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                user32.GetWindowThreadProcessId.restype = ctypes.c_ulong
+                user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                user32.BringWindowToTop.argtypes = [ctypes.c_void_p]
+                user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+                user32.SetActiveWindow.argtypes = [ctypes.c_void_p]
+                user32.AttachThreadInput.argtypes = [ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int]
+                user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                                ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                                ctypes.c_int, ctypes.c_uint]
+                kernel32.GetCurrentThreadId.restype = ctypes.c_ulong
+
+                foreground = user32.GetForegroundWindow()
+                foreground_thread = (user32.GetWindowThreadProcessId(foreground, None)
+                                     if foreground else 0)
+                current_thread = kernel32.GetCurrentThreadId()
+                attached = False
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                try:
+                    if foreground_thread and foreground_thread != current_thread:
+                        attached = bool(user32.AttachThreadInput(
+                            foreground_thread, current_thread, True))
+                    user32.BringWindowToTop(hwnd)
+                    user32.SetActiveWindow(hwnd)
+                    user32.SetForegroundWindow(hwnd)
+                finally:
+                    if attached:
+                        user32.AttachThreadInput(foreground_thread, current_thread, False)
+
+                # Windows may refuse activation when another process owns foreground.
+                # Put the new window at the top of the normal Z order as a visible fallback.
+                if user32.GetForegroundWindow() != hwnd.value:
+                    user32.SetWindowPos(hwnd, ctypes.c_void_p(0), 0, 0, 0, 0,
+                                        0x0001 | 0x0002 | 0x0010 | 0x0040)
+        except Exception:  # noqa: BLE001 — focus is best-effort and must not stop a learner's program
+            pass
 
     def _make_window(self):
         if self.view.fullscreen:
@@ -138,7 +188,6 @@ class PygameBackend:
             t = e.type
             if t == pygame.QUIT:
                 m.on_close()
-                self.close()
                 return
             if t == pygame.KEYDOWN or t == pygame.KEYUP:
                 pressed = t == pygame.KEYDOWN

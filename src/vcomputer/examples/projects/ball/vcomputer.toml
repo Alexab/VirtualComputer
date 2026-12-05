@@ -1,0 +1,24 @@
+[computer]
+name = "Мяч с отскоком"
+mode = "gfx"
+width = 320
+height = 240
+font = "auto"
+scale = "auto"
+fullscreen = false
+warn_slow = true
+fps = 60
+threaded = true
+
+[disk]
+root = "disk"
+max_file_kib = 1024
+max_total_kib = 16384
+max_files = 256
+
+[sound]
+enabled = true
+volume = 200
+
+[run]
+main = "main.py"
