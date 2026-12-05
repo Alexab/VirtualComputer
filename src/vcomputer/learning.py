@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 import markdown
 from .activity import ActivityJournal
 from .project_exchange import ProjectError, ProjectPortfolio
+from .util import say
 
 
 _ID = re.compile(r"^[a-z0-9_]+$")
@@ -1221,7 +1222,7 @@ def start_learning(root, track=None, open_browser=True, launcher_ready=False, de
     if launcher_ready:
         print(f"VC_LEARN_READY\t{url}\t{service.token}", flush=True)
     else:
-        print(f"Учебный помощник: {url}\nПапка работ: {workspace.root}\nОстановить: Ctrl+C", flush=True)
+        say(f"Учебный помощник: {url}\nПапка работ: {workspace.root}\nОстановить: Ctrl+C", sys.stdout)
     if open_browser:
         try:
             webbrowser.open(url)
@@ -1245,7 +1246,7 @@ def start_learning(root, track=None, open_browser=True, launcher_ready=False, de
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
-        print("\nУчебный помощник остановлен.", flush=True)
+        say("\nУчебный помощник остановлен.", sys.stdout)
     finally:
         service.run_session.stop()
         server.server_close()

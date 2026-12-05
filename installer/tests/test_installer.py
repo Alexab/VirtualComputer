@@ -151,13 +151,36 @@ def check_installed_learning(python_exe, workspace):
         cwd=workspace, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
     )
-    first_line = queue.Queue()
-    reader = threading.Thread(target=lambda: first_line.put(process.stdout.readline()), daemon=True)
+    output_lines = queue.Queue()
+
+    def read_output():
+        for line in process.stdout:
+            output_lines.put(line)
+        output_lines.put(None)
+
+    reader = threading.Thread(target=read_output, daemon=True)
     reader.start()
     try:
-        line = first_line.get(timeout=30)
-        match = re.search(r"http://127\.0\.0\.1:\d+/", line)
-        assert match, f"Installed helper did not start: {line!r}; exit={process.poll()}"
+        captured = []
+        deadline = time.monotonic() + 30
+        match = None
+        while time.monotonic() < deadline:
+            try:
+                line = output_lines.get(timeout=min(0.25, deadline - time.monotonic()))
+            except queue.Empty:
+                if process.poll() is not None:
+                    break
+                continue
+            if line is None:
+                break
+            captured.append(line)
+            match = re.search(r"http://127\.0\.0\.1:\d+/", "".join(captured))
+            if match:
+                break
+        assert match, (
+            f"Installed helper did not start; output: {''.join(captured)!r}; "
+            f"exit={process.poll()}"
+        )
         origin = match.group(0).rstrip("/")
         with urllib.request.urlopen(origin + "/", timeout=10) as response:
             page = response.read().decode("utf-8")
@@ -354,9 +377,9 @@ def test_bad_args(tmp_path):
 
 def test_not_empty_dir_is_refused(tmp_path):
     (tmp_path / "prog").mkdir()
-    (tmp_path / "prog" / "keep.txt").write_text("моё")
+    (tmp_path / "prog" / "keep.txt").write_text("моё", encoding="utf-8")
     assert run_setup(installer("full"), tmp_path) == 1
-    assert (tmp_path / "prog" / "keep.txt").read_text() == "моё"         # чужое не тронуто
+    assert (tmp_path / "prog" / "keep.txt").read_text(encoding="utf-8") == "моё"  # чужое не тронуто
 
 
 def test_install_record_finds_previous_install_without_arp(tmp_path):
