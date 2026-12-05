@@ -310,7 +310,7 @@ def check_learning_shortcut(shortcut, python_exe, workspace):
         launcher_path = str(launcher).replace("'", "''")
         command = (f"$p = Get-Process -Name launcher -ErrorAction SilentlyContinue | "
                    f"Where-Object {{ $_.Path -and $_.Path.Equals('{launcher_path}', "
-                   "[StringComparison]::OrdinalIgnoreCase) }}; $p | Stop-Process -Force -ErrorAction SilentlyContinue")
+                   "[StringComparison]::OrdinalIgnoreCase) }; $p | Stop-Process -Force -ErrorAction SilentlyContinue")
         subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
                        timeout=10, check=False)
 
