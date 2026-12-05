@@ -42,3 +42,6 @@ installer/windows/**/bin/
 installer/windows/**/obj/
 installer/windows/.vs/
 *.user
+
+# Keep the installer build tools; only their output and cache directories are ignored above.
+!installer/build/

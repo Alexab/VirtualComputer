@@ -1,12 +1,16 @@
 name: installer
 
-# Сборка полного и lite-установщика для Windows и их проверка в тихом режиме.
+# Build and validate both Windows installers for 0.x tags. Publish a GitHub Release only after
+# the build, installer tests, artifact upload, and release-asset checksum validation succeed.
 on:
   push:
-    tags: ["*"]
+    tags: ["0.*"]
   workflow_dispatch:
   pull_request:
     paths: ["installer/**", "src/**", ".github/workflows/installer.yml"]
+
+permissions:
+  contents: read
 
 jobs:
   windows:
@@ -14,17 +18,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0          # теги нужны для git describe (версия установщика)
+          fetch-depth: 0 # tags are needed for git describe (installer version)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - uses: microsoft/setup-msbuild@v2
-      - name: Зависимости сборки
+      - name: Build dependencies
         run: python -m pip install -r installer/build/requirements.txt pygame-ce pytest
-      - name: Сборка
+      - name: Build installers
         run: python installer/build/build.py
-      - name: Проверка установщиков
+      - name: Test installers
         run: python -m pytest installer/tests -v
+      - name: Validate release files
+        if: startsWith(github.ref, 'refs/tags/0.')
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: ./installer/build/publish_release.ps1 -Tag $env:RELEASE_TAG -ValidateOnly
       - uses: actions/upload-artifact@v4
         with:
           name: installers
@@ -35,3 +45,29 @@ jobs:
         with:
           name: mirror
           path: installer/dist/mirror/
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/0.')
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: installers
+          path: installer/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: mirror
+          path: installer/dist/mirror
+      - name: Publish release and assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: ./installer/build/publish_release.ps1 -Tag $env:RELEASE_TAG

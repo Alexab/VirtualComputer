@@ -1,9 +1,26 @@
 # Virtual Computer (vcomputer)
 
+[![GitHub release](https://img.shields.io/github/v/release/Alexab/VirtualComputer?label=GitHub%20release)](https://github.com/Alexab/VirtualComputer/releases/latest)
+[![PyPI version](https://img.shields.io/pypi/v/vcomputer.svg)](https://pypi.org/project/vcomputer/)
+[![Tests](https://github.com/Alexab/VirtualComputer/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/Alexab/VirtualComputer/actions/workflows/tests.yml)
+[![License](https://img.shields.io/github/license/Alexab/VirtualComputer)](LICENSE)
+
 Учебный «виртуальный компьютер» на Python для всех, кто учится программировать. У него есть память,
 видеокарта с текстовым и графическими режимами, клавиатура, мышь, звук и диск. Вы пишете обычную
 программу на Python, записываете числа в память — и шаг за шагом приходите от первой буквы и
 пикселя к своей игре, понимая, как всё устроено внутри.
+
+## Скачать и начать
+
+- **Windows 10/11, x64:** откройте [последний выпуск](https://github.com/Alexab/VirtualComputer/releases/latest).
+  Полный установщик работает без интернета; Lite скачивает компоненты во время установки.
+- **Linux:** установите Python 3.10 или новее и выполните `python3 -m pip install vcomputer`, затем
+  запустите `vcomputer learn`.
+- **Первый урок:** [памятка первого запуска](docs/first-run.md). Есть также [памятка родителям](docs/parents.md)
+  и [руководство преподавателю](docs/teachers.md).
+
+Для первого знакомства в Windows запустите ярлык «Virtual Computer» после установки. Код уроков
+редактируется прямо в учебном помощнике; отдельный редактор устанавливать не требуется.
 
 ```python
 import vcomputer as vc
@@ -13,9 +30,10 @@ vc.poke16(vc.VIDEO0, ord("Ж"))          # символ прямо в видео
 vc.tone(0, 440, 200)                    # звук 440 Гц, 0,2 с
 ```
 
-## Быстрый старт
+## Быстрый старт через pip
 
-Нужны Windows 10/11 (или Linux) и Python 3.10 или новее.
+Для установки из Python Package Index нужны Windows или Linux и Python 3.10 или новее. В Windows
+для первого знакомства проще использовать установщик из раздела [Скачать и начать](#скачать-и-начать).
 
 ```powershell
 pip install vcomputer
@@ -161,7 +179,7 @@ vcomputer run lesson_01/start.py
 
 ### Состояние
 
-Выпуск 0.1.0 опубликован на PyPI. В текущей рабочей ветке реализованы локальный помощник с шестью
+Выпуск 0.1.1 опубликован на PyPI и в GitHub Releases. В текущей рабочей ветке реализованы локальный помощник с шестью
 вводными блоками Python и уроками 1–17, поведенческие проверки, локальный прогресс и достижения,
 ограниченный инспектор памяти, шесть лабораторных, переносимые пакеты проектов и выключенный по
 умолчанию журнал пилота с ручным обезличенным экспортом. Журнал не отправляет данные автоматически и
@@ -175,9 +193,10 @@ vcomputer run lesson_01/start.py
 и ручной аудит доступности не проводились. VS Code в текущей среде не установлен и не проверялся.
 Памятки первого запуска, родителям и преподавателям входят в офлайн-документацию.
 
-Публичные версии пока остаются в линии 0.x; следующий запланированный выпуск — 0.1.1. Текущее
-состояние и ограничения сборки приведены в [дорожной карте](docs/roadmap.md). Версия 1.0 отложена без даты.
-Установщик Windows собирается отдельно.
+Публичные версии остаются в линии 0.x; сроки перехода на 1.0 не определены. Текущее состояние и
+ограничения сборки приведены в [дорожной карте](docs/roadmap.md). Установщики Windows и Python-пакет
+публикуются разными способами: в [GitHub Releases](https://github.com/Alexab/VirtualComputer/releases)
+и [PyPI](https://pypi.org/project/vcomputer/).
 
 ### Документы
 
