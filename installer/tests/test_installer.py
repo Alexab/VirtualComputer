@@ -293,10 +293,22 @@ def check_launcher_learning(launcher_exe, python_exe, workspace):
 
 
 def check_learning_shortcut(shortcut, python_exe, workspace):
-    """Запустить установленный .lnk через Windows Shell и проверить его сервер."""
+    """Проверить .lnk и запустить его target (headless Windows CI не имеет Shell desktop)."""
     path = str(Path(shortcut).resolve()).replace("'", "''")
+    launcher = shortcut.parents[2] / "prog" / "launcher.exe"
+    launcher_path = str(launcher.resolve()).replace("'", "''")
     def start(env, folder):
-        command = f"Start-Process -FilePath '{path}' -WindowStyle Hidden"
+        command = (
+            "$ErrorActionPreference = 'Stop'; "
+            "$shell = New-Object -ComObject WScript.Shell; "
+            f"$shortcut = $shell.CreateShortcut('{path}'); "
+            f"if (-not $shortcut.TargetPath.Equals('{launcher_path}', "
+            "[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected shortcut target' }; "
+            "if (-not $shortcut.Arguments.StartsWith('learn ', "
+            "[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected shortcut arguments' }; "
+            "Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments "
+            "-WorkingDirectory $shortcut.WorkingDirectory -WindowStyle Hidden"
+        )
         launched = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
             cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8",
@@ -306,8 +318,6 @@ def check_learning_shortcut(shortcut, python_exe, workspace):
     try:
         _check_learning_entrypoint(python_exe, workspace, start)
     finally:
-        launcher = shortcut.parents[2] / "prog" / "launcher.exe"
-        launcher_path = str(launcher).replace("'", "''")
         command = (f"$p = Get-Process -Name launcher -ErrorAction SilentlyContinue | "
                    f"Where-Object {{ $_.Path -and $_.Path.Equals('{launcher_path}', "
                    "[StringComparison]::OrdinalIgnoreCase) }; $p | Stop-Process -Force -ErrorAction SilentlyContinue")
