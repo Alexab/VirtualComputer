@@ -17,7 +17,7 @@ def run_cli(args, cwd, **env):
 
 def test_version(tmp_path):
     r = run_cli(["--version"], tmp_path)
-    assert r.returncode == 0 and "vcomputer 0.1.1" in r.stdout
+    assert r.returncode == 0 and "vcomputer 0.1.2" in r.stdout
 
 
 def test_init_creates_and_keeps(tmp_path):

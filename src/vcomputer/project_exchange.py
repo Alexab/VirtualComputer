@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from importlib import resources
 
 from ._version import __version__
+from .file_lock import atomic_write_text, file_lock
 
 
 FORMAT = "virtual-computer-project"
@@ -181,59 +182,57 @@ class ProjectPortfolio:
         self.state_dir.mkdir(parents=True, exist_ok=True)
 
     def _load(self):
-        if not self.path.is_file():
-            return {"schema_version": 1, "projects": []}
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if data.get("schema_version") != 1 or not isinstance(data.get("projects"), list):
-                raise ValueError("неизвестная версия данных")
-            return data
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError) as error:
-            backup = self.path.with_suffix(".json.bak")
+        with file_lock(self.path):
+            if not self.path.is_file():
+                return {"schema_version": 1, "projects": []}
             try:
-                data = json.loads(backup.read_text(encoding="utf-8"))
-                if data.get("schema_version") == 1 and isinstance(data.get("projects"), list):
-                    return data
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError):
-                pass
-            raise ProjectError(f"Не удалось прочитать портфолио: {error}") from None
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                if data.get("schema_version") != 1 or not isinstance(data.get("projects"), list):
+                    raise ValueError("неизвестная версия данных")
+                return data
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError) as error:
+                backup = self.path.with_suffix(".json.bak")
+                try:
+                    data = json.loads(backup.read_text(encoding="utf-8"))
+                    if data.get("schema_version") == 1 and isinstance(data.get("projects"), list):
+                        return data
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError):
+                    pass
+                raise ProjectError(f"Не удалось прочитать портфолио: {error}") from None
 
     def _save(self, data):
-        temp = self.lock_path
-        try:
-            temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            if self.path.is_file():
-                shutil.copy2(self.path, self.path.with_suffix(".json.bak"))
-            os.replace(temp, self.path)
-        except OSError as error:
-            temp.unlink(missing_ok=True)
-            raise ProjectError(f"Не удалось сохранить портфолио: {error}") from None
+        with file_lock(self.path):
+            try:
+                payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+                atomic_write_text(self.path, payload, backup_suffix=".json.bak")
+            except OSError as error:
+                raise ProjectError(f"Не удалось сохранить портфолио: {error}") from None
 
     def _write_project_metadata(self, folder, metadata):
         try:
-            (folder / "project.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
-                                                  encoding="utf-8")
+            atomic_write_text(folder / "project.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
         except OSError as error:
             raise ProjectError(f"Не удалось сохранить описание проекта: {error}") from None
 
     def add(self, folder, title, description="", skills=None):
         folder = _folder_under(self.root, folder)
         metadata = _safe_metadata(title, description, skills)
-        data = self._load()
-        relative = folder.relative_to(self.root).as_posix()
-        for item in data["projects"]:
-            if item.get("path") == relative:
-                item.update(metadata)
-                item["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                self._write_project_metadata(folder, metadata)
-                self._save(data)
-                return item
-        item = {"id": secrets.token_urlsafe(10), "path": relative, **metadata,
-                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        self._write_project_metadata(folder, metadata)
-        data["projects"].append(item)
-        self._save(data)
-        return item
+        with file_lock(self.path):
+            data = self._load()
+            relative = folder.relative_to(self.root).as_posix()
+            for item in data["projects"]:
+                if item.get("path") == relative:
+                    item.update(metadata)
+                    item["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    self._write_project_metadata(folder, metadata)
+                    self._save(data)
+                    return item
+            item = {"id": secrets.token_urlsafe(10), "path": relative, **metadata,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            self._write_project_metadata(folder, metadata)
+            data["projects"].append(item)
+            self._save(data)
+            return item
 
     def create(self, title, description="", skills=None):
         metadata = _safe_metadata(title, description, skills)
@@ -246,10 +245,10 @@ class ProjectPortfolio:
             (folder / "main.py").write_text(starter, encoding="utf-8")
             (folder / "README.md").write_text(
                 f"# {metadata['title']}\n\n{metadata['description']}\n\n"
-                "Запуск: открой main.py в Virtual Computer или запусти проект из учебного помощника.\n",
+                "Запуск: откройте main.py в Virtual Computer или запустите проект из учебного помощника.\n",
                 encoding="utf-8")
             (folder / "disk").mkdir()
-            template = (Path(__file__).parent / "templates" / "vcomputer.toml").read_text(encoding="utf-8")
+            template = resources.files("vcomputer").joinpath("templates", "vcomputer.toml").read_text(encoding="utf-8")
             config = template.replace("{name}", metadata["title"]).replace("{mode}", "text")
             config = config.replace("{width}", "320").replace("{height}", "240")
             (folder / "vcomputer.toml").write_text(config, encoding="utf-8")

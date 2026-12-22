@@ -38,6 +38,7 @@ namespace VirtualComputer.Setup
         public readonly string Version;
         public readonly string PythonVersion;
         public readonly Artifact Python;
+        public readonly Artifact VcRedist;
         public readonly List<Artifact> Wheels = new List<Artifact>();
         public readonly string VcomputerWheel;
         public readonly string FullInstallerFile, FullInstallerUrl, FullInstallerSha256, ReleasePage;
@@ -52,6 +53,9 @@ namespace VirtualComputer.Setup
             var py = Json.Obj(m, "python");
             PythonVersion = Json.Str(py, "version");
             Python = Artifact.From(py);
+            var vcObj = Json.Obj(m, "vcredist");
+            if (vcObj != null && !string.IsNullOrEmpty(Json.Str(vcObj, "file")))
+                VcRedist = Artifact.From(vcObj);
             foreach (var w in Json.List(m, "wheels")) Wheels.Add(Artifact.From(w));
             VcomputerWheel = Json.Str(Json.Obj(m, "vcomputer_wheel"), "file");
             var full = Json.Obj(m, "full_installer");

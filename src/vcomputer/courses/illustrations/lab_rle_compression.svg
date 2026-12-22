@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 205" width="720" height="205" role="img" aria-label="Сжатие RLE: замена повторов на пару (длина, значение)">
+<title>Сжатие RLE: замена повторов на пару (длина, значение)</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="203" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">RLE кодирует цепочки одинаковых значений в пары [длина, байт]</text>
+<rect x="28" y="68" width="280" height="66" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="168.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">[0, 0, 0, 3, 3, 7]</text>
+<text x="168.0" y="115.0" text-anchor="middle" class="sub">исходный список (6 байт)</text>
+<line x1="308" y1="101" x2="396" y2="101" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="352.0" y="94.0" text-anchor="middle" class="sm muted">encode_runs</text>
+<rect x="400" y="68" width="290" height="66" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="545.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">[3, 0, 2, 3, 1, 7]</text>
+<text x="545.0" y="115.0" text-anchor="middle" class="sub">3 нуля, 2 тройки, 1 семёрка</text>
+<text x="28" y="176" class="sub">Ограничение max_run дробит слишком длинные серии (например, > 255), чтобы длина поместилась в 1 байт.</text>
+</svg>

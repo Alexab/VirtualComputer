@@ -285,21 +285,39 @@ def _record_learning_check(task_id, script, project_root, result):
         return False
     from .learning import LearningError, LearningWorkspace
 
+    script_dir = script.parent.resolve()
     for candidate in (project_root, *project_root.parents):
-        progress = candidate / ".vcomputer" / "progress.json"
-        if not progress.is_file():
+        progress_path = candidate / ".vcomputer" / "progress.json"
+        if not progress_path.is_file():
             continue
         try:
-            relative = script.parent.relative_to(candidate)
+            workspace = LearningWorkspace(candidate)
+            progress = workspace.load_progress()
+            projects = progress.get("projects", {})
+            if isinstance(projects, dict):
+                for key, rel in projects.items():
+                    if not isinstance(key, str) or not isinstance(rel, str):
+                        continue
+                    track, sep, ident = key.partition(":")
+                    if not sep or track not in ("junior", "adult"):
+                        continue
+                    unit = workspace.units.get(ident)
+                    if not unit or task_id not in {unit.get("task"), unit.get("transfer_task")}:
+                        continue
+                    if (workspace.root / rel).resolve() == script_dir:
+                        workspace.record_check(ident, result, track, script)
+                        return True
+            relative = script_dir.relative_to(candidate.resolve())
             if len(relative.parts) < 3 or relative.parts[0] != "work":
                 continue
-            track, ident = relative.parts[1:3]
-            workspace = LearningWorkspace(candidate)
-            unit = workspace.units.get(ident)
-            if (track not in ("junior", "adult") or not unit or
-                    task_id not in {unit.get("task"), unit.get("transfer_task")}):
+            track, folder_name = relative.parts[1:3]
+            if track not in ("junior", "adult"):
                 continue
-            if workspace.project_dir(ident, track) != script.parent:
+            ident = folder_name if folder_name in workspace.units else folder_name.split("-", 1)[0]
+            unit = workspace.units.get(ident)
+            if not unit or task_id not in {unit.get("task"), unit.get("transfer_task")}:
+                continue
+            if workspace.project_dir(ident, track) != script_dir:
                 continue
             workspace.record_check(ident, result, track, script)
             return True
@@ -372,6 +390,116 @@ def cmd_info(args):
     return EXIT_OK
 
 
+# --- doctor & pilot --------------------------------------------------------------
+
+def _default_learning_root():
+    return (_target_folder() / "Обучение").resolve()
+
+
+def cmd_doctor(args):
+    """Самодиагностика окружения, зависимостей, ресурсов курса и рабочей папки."""
+    checks = []
+
+    def add(name, ok, detail):
+        checks.append({"name": name, "ok": bool(ok), "detail": str(detail)})
+
+    py_ver = sys.version.split()[0]
+    add("python", sys.version_info >= (3, 10), f"Python {py_ver} ({sys.executable})")
+
+    try:
+        os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+        import pygame
+        is_ce = bool(getattr(pygame, "IS_CE", False))
+        add("pygame", True, f"{'pygame-ce' if is_ce else 'pygame'} {pygame.version.ver}")
+    except Exception as exc:  # noqa: BLE001
+        add("pygame", False, f"не удалось импортировать pygame: {exc}")
+
+    try:
+        import markdown
+        add("markdown", True, f"Markdown {getattr(markdown, '__version__', 'ok')}")
+    except Exception as exc:  # noqa: BLE001
+        add("markdown", False, f"не удалось импортировать markdown: {exc}")
+
+    try:
+        from .learning.catalog import _catalog, _quizzes
+        from .lesson_markup import load_glossary
+        _, units = _catalog()
+        quizzes = _quizzes()
+        glossary = load_glossary()
+        add(
+            "course_resources",
+            len(units) == 29 and len(quizzes) == 29 and len(glossary) >= 20,
+            f"блоков: {len(units)}, квизов: {len(quizzes)}, терминов глоссария: {len(glossary)}",
+        )
+    except Exception as exc:  # noqa: BLE001
+        add("course_resources", False, f"ошибка ресурсов курса: {exc}")
+
+    workspace = Path(args.folder).expanduser().resolve() if args.folder else _default_learning_root()
+    try:
+        probe_dir = workspace if workspace.is_dir() else workspace.parent
+        probe_dir.mkdir(parents=True, exist_ok=True)
+        probe = probe_dir / ".vcomputer-doctor-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        add("workspace_writable", True, str(workspace))
+    except OSError as exc:
+        add("workspace_writable", False, f"{workspace}: {exc}")
+
+    all_ok = all(item["ok"] for item in checks)
+    payload = {
+        "ok": all_ok,
+        "version": __version__,
+        "hw_version": HW_VERSION,
+        "platform": sys.platform,
+        "checks": checks,
+    }
+    if args.json:
+        say(json.dumps(payload, ensure_ascii=False, indent=2), sys.stdout)
+    else:
+        say(f"Virtual Computer {__version__} — диагностика окружения", sys.stdout)
+        for item in checks:
+            mark = "OK  " if item["ok"] else "FAIL"
+            say(f"  [{mark}] {item['name']}: {item['detail']}", sys.stdout)
+        say("Итог: окружение готово." if all_ok else "Итог: обнаружены проблемы.", sys.stdout)
+    return EXIT_OK if all_ok else EXIT_CONFIG
+
+
+def cmd_pilot(args):
+    """Сводка или обезличенный экспорт локального журнала пилота."""
+    from .activity import ActivityJournal
+
+    workspace = Path(args.folder).expanduser().resolve() if args.folder else _default_learning_root()
+    journal_path = workspace / ".vcomputer" / "activity.jsonl"
+    journal = ActivityJournal(journal_path)
+    if args.pilot_action == "summary":
+        summary = journal.summary()
+        summary["event_count"] = journal.count()
+        summary["workspace"] = str(workspace)
+        if args.json:
+            say(json.dumps(summary, ensure_ascii=False, indent=2), sys.stdout)
+        else:
+            say(f"Папка: {workspace}", sys.stdout)
+            say(f"Событий в журнале: {summary['event_count']}", sys.stdout)
+            say(
+                f"Уроки открыты: {summary['lesson_openings']}, портфолио: {summary['portfolio_openings']}, "
+                f"активное время: {summary['active_seconds']} с, подсказок: {summary['hints']}, "
+                f"проверок: {summary['checks_passed']} пройдено / {summary['checks_failed']} не пройдено, "
+                f"достижений: {summary['achievements']}",
+                sys.stdout,
+            )
+        return EXIT_OK
+    exported = journal.export()
+    text = json.dumps(exported, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        out_path = Path(args.output).expanduser().resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        say(f"Обезличенный журнал сохранён в {out_path}", sys.stdout)
+    else:
+        say(text.rstrip("\n"), sys.stdout)
+    return EXIT_OK
+
+
 # --- main --------------------------------------------------------------------------
 
 def build_parser():
@@ -435,6 +563,18 @@ def build_parser():
 
     pn = sub.add_parser("info", help="настройки и сведения о компьютере")
     pn.set_defaults(func=cmd_info)
+
+    pdoc = sub.add_parser("doctor", help="проверить окружение, зависимости и ресурсы курса")
+    pdoc.add_argument("folder", nargs="?", help="папка ученика для проверки прав записи")
+    pdoc.add_argument("--json", action="store_true", help="вывести отчёт в формате JSON")
+    pdoc.set_defaults(func=cmd_doctor)
+
+    ppilot = sub.add_parser("pilot", help="сводка и экспорт локального журнала пилота")
+    ppilot.add_argument("pilot_action", choices=("summary", "export"), help="summary или export")
+    ppilot.add_argument("folder", nargs="?", help="папка ученика (по умолчанию: Обучение)")
+    ppilot.add_argument("--json", action="store_true", help="вывести сводку в формате JSON")
+    ppilot.add_argument("--output", help="файл для сохранения экспортированного журнала")
+    ppilot.set_defaults(func=cmd_pilot)
     return p
 
 

@@ -1,0 +1,37 @@
+schema_version = 1
+
+# Канонический состав автономной документации и печатных PDF-книг Virtual Computer.
+user_guide_pages = [
+  "README.md",
+  "docs/guide.md",
+  "docs/plan.md",
+  "docs/first-run.md",
+  "docs/parents.md",
+  "docs/teachers.md",
+  "docs/pilot-protocol.md",
+  "docs/roadmap.md",
+]
+
+python_pages = [
+  "src/vcomputer/courses/python_01.md",
+  "src/vcomputer/courses/python_02.md",
+  "src/vcomputer/courses/python_03.md",
+  "src/vcomputer/courses/python_04.md",
+  "src/vcomputer/courses/python_05.md",
+  "src/vcomputer/courses/python_06.md",
+]
+
+lab_pages = [
+  "src/vcomputer/courses/labs/01_line.md",
+  "src/vcomputer/courses/labs/02_ring_buffer.md",
+  "src/vcomputer/courses/labs/03_rle.md",
+  "src/vcomputer/courses/labs/04_time_step.md",
+  "src/vcomputer/courses/labs/05_pcm.md",
+  "src/vcomputer/courses/labs/06_vm.md",
+]
+
+[books]
+user_guide_title = "Virtual Computer — руководство пользователя"
+user_guide_pdf = "VirtualComputer-User-Guide-ru.pdf"
+learn_title = "Virtual Computer — учебный курс и лабораторные работы"
+learn_pdf = "VirtualComputer-Learn-ru.pdf"

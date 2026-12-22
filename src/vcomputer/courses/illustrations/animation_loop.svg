@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="Игровой цикл анимации 60 кадров в секунду">
+<title>Игровой цикл анимации 60 кадров в секунду</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="218" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Один оборот цикла = один кадр анимации</text>
+<rect x="26" y="78" width="146" height="70" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="99.0" y="109.0" text-anchor="middle" class="lbl" style="fill:#1e293b">1. Очистка</text>
+<text x="99.0" y="127.0" text-anchor="middle" class="sub">gfx.clear(BLACK)</text>
+<line x1="172" y1="113" x2="206" y2="113" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="208" y="78" width="152" height="70" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="284.0" y="109.0" text-anchor="middle" class="lbl" style="fill:#1e293b">2. Обновление</text>
+<text x="284.0" y="127.0" text-anchor="middle" class="sub">x = x + speed</text>
+<line x1="360" y1="113" x2="394" y2="113" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="396" y="78" width="146" height="70" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="469.0" y="109.0" text-anchor="middle" class="lbl" style="fill:#1e293b">3. Отрисовка</text>
+<text x="469.0" y="127.0" text-anchor="middle" class="sub">gfx.pixel(x, y, c)</text>
+<line x1="542" y1="113" x2="576" y2="113" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="578" y="78" width="116" height="70" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="636.0" y="109.0" text-anchor="middle" class="lbl" style="fill:#1e293b">4. vsync()</text>
+<text x="636.0" y="127.0" text-anchor="middle" class="sub">ждать кадр</text>
+<path d="M 636 148 L 636 190 L 99 190 L 99 152" fill="none" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<text x="368" y="182" text-anchor="middle" class="sm muted">повторяется 60 раз в секунду</text>
+</svg>

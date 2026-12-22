@@ -38,6 +38,9 @@ namespace VirtualComputer.Setup
     {
         public string Windows = "";
         public bool Is64, IsAdmin;
+        public bool HasVcRedist;
+        public string VcRedistVersion = "";
+        public LongPathStatus LongPaths;
         public long FreeBytes;
         public string FreeDrive = "";
         public readonly Dictionary<string, string> PythonEnv = new Dictionary<string, string>();
@@ -55,6 +58,8 @@ namespace VirtualComputer.Setup
         {
             var sb = new StringBuilder();
             sb.AppendLine("Windows: " + Windows + (Is64 ? ", 64 бит" : ", 32 бит") + (IsAdmin ? ", права администратора" : ""));
+            sb.AppendLine("VC++ x64 Runtime: " + (HasVcRedist ? ("установлен (" + VcRedistVersion + ")") : "не найден (потребуется установка)"));
+            if (LongPaths != null) sb.AppendLine("Длинные пути Windows: " + LongPaths.Detail);
             if (FreeBytes > 0) sb.AppendLine("Свободно на " + FreeDrive + ": " + (FreeBytes / (1 << 30)) + " ГБ");
             if (Existing != null) sb.AppendLine("Найдена установка Virtual Computer " + Existing.Version + " в " + ExistingDir
                 + " — она будет заменена только при выборе этой же папки");
@@ -92,6 +97,8 @@ namespace VirtualComputer.Setup
             r.Is64 = Environment.Is64BitOperatingSystem;
             r.IsAdmin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
             r.Windows = WindowsName();
+            r.HasVcRedist = CheckVcRedist(out r.VcRedistVersion);
+            r.LongPaths = LongPathPolicy.Probe();
             try
             {
                 var drive = new DriveInfo(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
@@ -116,6 +123,45 @@ namespace VirtualComputer.Setup
             r.VsCode = FindVsCode();
             if (checkNetwork) CheckNetwork(r, payload, log);
             return r;
+        }
+
+        public static bool CheckVcRedist(out string version)
+        {
+            version = "";
+            var views = Environment.Is64BitOperatingSystem
+                ? new[] { RegistryView.Registry64, RegistryView.Registry32 }
+                : new[] { RegistryView.Default };
+            string[] paths =
+            {
+                @"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64",
+                @"SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\x64",
+            };
+            foreach (var view in views)
+            {
+                foreach (string subPath in paths)
+                {
+                    try
+                    {
+                        using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                        using (var key = root.OpenSubKey(subPath))
+                        {
+                            if (key == null) continue;
+                            int installed = Convert.ToInt32(key.GetValue("Installed", 0));
+                            int major = Convert.ToInt32(key.GetValue("Major", 0));
+                            int minor = Convert.ToInt32(key.GetValue("Minor", 0));
+                            int bld = Convert.ToInt32(key.GetValue("Bld", 0));
+                            if (installed == 1 && major >= 14 && (minor >= 30 || bld >= 31000))
+                            {
+                                string v = Convert.ToString(key.GetValue("Version"));
+                                version = string.IsNullOrEmpty(v) ? (major + "." + minor + "." + bld) : v;
+                                return true;
+                            }
+                        }
+                    }
+                    catch (Exception) { }
+                }
+            }
+            return false;
         }
 
         static string WindowsName()

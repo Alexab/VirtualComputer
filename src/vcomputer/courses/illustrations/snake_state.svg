@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="Разделение состояния игры «Змейка» и отрисовки">
+<title>Разделение состояния игры «Змейка» и отрисовки</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="218" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Сначала обновляем модель данных, затем рисуем её на экран</text>
+<rect x="26" y="62" width="224" height="128" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="138.0" y="122.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">Модель данных (Python)</text>
+<text x="138.0" y="140.0" text-anchor="middle" class="sub">snake = [(20,20),(19,20),(18,20)]</text>
+<text x="138" y="158" text-anchor="middle" class="sm mono">apple = (50, 30)</text>
+<text x="138" y="176" text-anchor="middle" class="sm mono">direction = (1, 0)</text>
+<line x1="250" y1="126" x2="314" y2="126" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="282.0" y="119.0" text-anchor="middle" class="sm muted">каждый шаг</text>
+<rect x="318" y="62" width="166" height="128" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="401.0" y="122.0" text-anchor="middle" class="lbl" style="fill:#1e293b">Правила</text>
+<text x="401.0" y="140.0" text-anchor="middle" class="sub">движение, границы, съела ли цель?</text>
+<line x1="484" y1="126" x2="534" y2="126" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="538" y="62" width="154" height="128" rx="8" fill="#0f172a" stroke="#157347" stroke-width="2"/>
+<rect x="552" y="76" width="126" height="96" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="574" y="110" width="12" height="12" fill="#22c55e"/>
+<rect x="588" y="110" width="12" height="12" fill="#22c55e"/>
+<rect x="602" y="110" width="12" height="12" fill="#4ade80"/>
+<rect x="646" y="132" width="12" height="12" fill="#ef4444"/>
+</svg>

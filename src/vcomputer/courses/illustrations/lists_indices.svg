@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 210" width="720" height="210" role="img" aria-label="Устройство списка и индексация с нуля">
+<title>Устройство списка и индексация с нуля</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="208" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Список хранит элементы по порядку; первый индекс всегда 0</text>
+<text x="108" y="72" text-anchor="middle" class="sm mono muted">items[0]</text>
+<rect x="36" y="82" width="144" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="108.0" y="109.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">&quot;ключ&quot;</text>
+<text x="108.0" y="127.0" text-anchor="middle" class="sub">индекс 0</text>
+<text x="272" y="72" text-anchor="middle" class="sm mono muted">items[1]</text>
+<rect x="200" y="82" width="144" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="272.0" y="109.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">&quot;карта&quot;</text>
+<text x="272.0" y="127.0" text-anchor="middle" class="sub">индекс 1</text>
+<text x="436" y="72" text-anchor="middle" class="sm mono muted">items[2]</text>
+<rect x="364" y="82" width="144" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="436.0" y="109.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">&quot;фонарик&quot;</text>
+<text x="436.0" y="127.0" text-anchor="middle" class="sub">индекс 2</text>
+<text x="600" y="72" text-anchor="middle" class="sm mono muted">items[3]</text>
+<rect x="528" y="82" width="144" height="62" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="600.0" y="109.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">&quot;компас&quot;</text>
+<text x="600.0" y="127.0" text-anchor="middle" class="sub">новый элемент</text>
+<text x="36" y="182" class="sm">items.append("компас") добавляет элемент в конец списка, не трогая прежние индексы.</text>
+</svg>

@@ -1,6 +1,6 @@
 class RingBuffer:
     def __init__(self, capacity):
-        # TODO: выдели массив и сохрани состояние головы и длину.
+        # TODO: выделите массив и сохраните состояние головы и длину.
         self.capacity = capacity
 
     def push(self, value):
@@ -11,5 +11,5 @@ class RingBuffer:
 
 
 def ring_trace(values, capacity):
-    # TODO: проверь добавление, чтение и повторное использование ячеек.
+    # TODO: проверьте добавление, чтение и повторное использование ячеек.
     return [[], [], False]

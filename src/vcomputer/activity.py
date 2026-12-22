@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+from .file_lock import atomic_write_bytes, file_lock
+
 _ID = re.compile(r"^[a-z0-9_]{1,80}$")
 _EVENT_FIELDS = {
     "session_start": ("track",),
@@ -46,13 +48,14 @@ class ActivityJournal:
         encoded = (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
         if len(encoded) > self.MAX_EVENT_BYTES:
             raise ValueError("activity event exceeds the size limit")
-        with self.lock:
+        with self.lock, file_lock(self.path):
             self.path.parent.mkdir(parents=True, exist_ok=True)
             existing = self.path.read_bytes() if self.path.is_file() else b""
             if len(existing) + len(encoded) <= self.MAX_BYTES:
                 with self.path.open("ab") as stream:
                     stream.write(encoded)
                     stream.flush()
+                    os.fsync(stream.fileno())
                 return
             lines = existing.splitlines(keepends=True)
             size = len(existing)
@@ -61,12 +64,10 @@ class ActivityJournal:
             compacted = b"".join(lines) + encoded
             if len(compacted) > self.MAX_BYTES:
                 compacted = encoded
-            temp = self.path.with_suffix(".jsonl.tmp")
-            temp.write_bytes(compacted)
-            os.replace(temp, self.path)
+            atomic_write_bytes(self.path, compacted)
 
     def events(self):
-        with self.lock:
+        with self.lock, file_lock(self.path):
             if not self.path.is_file():
                 return []
             raw = self.path.read_bytes()

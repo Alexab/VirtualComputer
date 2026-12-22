@@ -140,9 +140,11 @@ def test_docs_links(tmp_path):
 def test_payload_lite_has_no_heavy_files(tmp_path):
     pytest.importorskip("markdown")
     import make_docs
+    import make_notices
     import make_payload
     docs = tmp_path / "docs"
     make_docs.main([str(docs)])
+    make_notices.build_notices(docs, wheel_dirs=())
     wheel = tmp_path / "vcomputer-0.1.0-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w") as z:
         z.writestr("vcomputer/__init__.py", "")
@@ -152,7 +154,42 @@ def test_payload_lite_has_no_heavy_files(tmp_path):
         import json
         man = json.loads(z.read("manifest.json"))
     assert "manifest.json" in names and "probe.py" in names
+    assert "THIRD_PARTY_NOTICES.md" in names
+    assert "docs/notices/index.html" in names and "docs/notices/THIRD_PARTY_NOTICES.md" in names
     assert not any(n.startswith(("python/", "wheels/")) for n in names)
     assert any(n.startswith("examples/") for n in names) and any(n.startswith("lessons/") for n in names)
     assert man["full_installer"]["sha256"] == "ab" * 32
     assert man["python"]["urls"][1].endswith("/1.2.3/" + common.load_manifest()["python"]["mirror"])
+    assert man["vcredist"]["file"] == "vc_redist.x64.exe"
+    assert len(man["vcredist"]["sha256"]) == 64
+
+
+def test_offline_docs_include_search_svgs_and_no_answer_keys(tmp_path):
+    pytest.importorskip("markdown")
+    import make_docs
+    assert make_docs.main([str(tmp_path), "--no-pdf"]) == 0
+    assert (tmp_path / "search-index.js").is_file()
+    assert len(list((tmp_path / "illustrations").glob("*.svg"))) >= 29
+    assert (tmp_path / "python" / "python_01.html").is_file()
+    assert (tmp_path / "labs" / "01_line.html").is_file()
+    lesson_html = (tmp_path / "lessons" / "01_memory.html").read_text(encoding="utf-8")
+    assert "Вопросы для самопроверки" in lesson_html
+    assert ":::junior" not in lesson_html and ":::adult" not in lesson_html
+    assert "file://" not in lesson_html
+    assert '"correct":' not in lesson_html
+
+
+def test_installer_hardening_components_present():
+    win = Path(__file__).resolve().parents[1] / "windows"
+    assert (win / "Shared" / "LongPathPolicy.cs").is_file()
+    assert (win / "Shared" / "DpiBootstrap.cs").is_file()
+    assert (win / "Setup" / "InstallSwitch.cs").is_file()
+    engine = (win / "Setup" / "Engine.cs").read_text(encoding="utf-8")
+    assert "EnsureVcRedist" in engine
+    assert "LongPathPolicy.EnsureSupportedForInstall" in engine
+    assert "new InstallSwitch(dir)" in engine
+    assert "ExampleTitle(" not in engine
+    launcher = (win / "Launcher" / "Program.cs").read_text(encoding="utf-8")
+    assert 'case "docs":' in launcher
+    assert "LearnTrayControl.IsRunning(rec.LauncherExe)" in launcher
+    assert "request.Timeout = 5000" in launcher

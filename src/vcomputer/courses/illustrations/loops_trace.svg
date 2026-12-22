@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 215" width="720" height="215" role="img" aria-label="Последовательность значений range(8)">
+<title>Последовательность значений range(8)</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="213" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">range(8) выдаёт ровно 8 чисел: от 0 до 7 включительно</text>
+<rect x="32" y="70" width="72" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="68.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 0</text>
+<text x="68.0" y="115.0" text-anchor="middle" class="sub">Шаг 0</text>
+<rect x="114" y="70" width="72" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="150.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 1</text>
+<text x="150.0" y="115.0" text-anchor="middle" class="sub">Шаг 1</text>
+<rect x="196" y="70" width="72" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="232.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 2</text>
+<text x="232.0" y="115.0" text-anchor="middle" class="sub">Шаг 2</text>
+<rect x="278" y="70" width="72" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="314.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 3</text>
+<text x="314.0" y="115.0" text-anchor="middle" class="sub">Шаг 3</text>
+<rect x="360" y="70" width="72" height="62" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="396.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 4</text>
+<text x="396.0" y="115.0" text-anchor="middle" class="sub">Шаг 4</text>
+<rect x="442" y="70" width="72" height="62" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="478.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 5</text>
+<text x="478.0" y="115.0" text-anchor="middle" class="sub">Шаг 5</text>
+<rect x="524" y="70" width="72" height="62" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="560.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 6</text>
+<text x="560.0" y="115.0" text-anchor="middle" class="sub">Шаг 6</text>
+<rect x="606" y="70" width="72" height="62" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="642.0" y="97.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">step = 7</text>
+<text x="642.0" y="115.0" text-anchor="middle" class="sub">Шаг 7</text>
+<text x="32" y="165" class="sm">Синие — первые 5 шагов (range(5)); зелёные — добавляются при range(8).</text>
+<text x="32" y="190" class="sm muted">Для диапазона range(3, 6) цикл выдаст только 3, 4 и 5: правая граница 6 не включается.</text>
+</svg>

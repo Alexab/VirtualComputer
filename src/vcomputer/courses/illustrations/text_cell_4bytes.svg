@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" width="720" height="230" role="img" aria-label="Четыре байта одной клетки текстового экрана">
+<title>Четыре байта одной клетки текстового экрана</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="228" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Клетка (col, row) = 4 соседних байта в VIDEO0</text>
+<rect x="30" y="62" width="150" height="80" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="105.0" y="98.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">addr + 0</text>
+<text x="105.0" y="116.0" text-anchor="middle" class="sub">младший байт ord(ch)</text>
+<rect x="192" y="62" width="150" height="80" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="267.0" y="98.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">addr + 1</text>
+<text x="267.0" y="116.0" text-anchor="middle" class="sub">старший байт ord(ch)</text>
+<rect x="354" y="62" width="158" height="80" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="433.0" y="98.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">addr + 2</text>
+<text x="433.0" y="116.0" text-anchor="middle" class="sub">цвет символа (0–255)</text>
+<rect x="524" y="62" width="166" height="80" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="607.0" y="98.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">addr + 3</text>
+<text x="607.0" y="116.0" text-anchor="middle" class="sub">цвет фона (0–255)</text>
+<text x="30" y="178" class="sm mono">Пример: символ "Ж" (1046 = 0x0416), цвет GREEN (11), фон BLACK (0) → байты: 0x16, 0x04, 11, 0</text>
+<text x="30" y="204" class="sub">Формула адреса клетки: addr = VIDEO0 + (row * cols + col) * 4</text>
+</svg>

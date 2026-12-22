@@ -9,7 +9,7 @@ TRANSFER_SOLUTIONS = {
     "python_02_values": "price = 6\ncount = 7\ntotal = price * count\n",
     "python_03_conditions": 'answer = input()\nif answer == "да":\n    print("Запускаем игру")\n',
     "python_04_loops": 'for step in range(3, 6):\n    print("Шаг", step)\n',
-    "python_05_functions": "def double(number):\n    return number * 2\n",
+    "python_05_functions": "def triple(number):\n    return number * 3\n",
     "python_06_lists": 'items = ["ключ", "фонарь"]\nfor item in items:\n    print(item)\n',
     "lesson_01_memory": "import vcomputer as vc\nvc.put_char(4, 3, 'К', vc.YELLOW)\n",
     "lesson_02_symbols": """import vcomputer as vc
@@ -26,20 +26,24 @@ for col, row, char in [(x,y,'┌'), (x+width-1,y,'┐'), (x,y+height-1,'└'), (
     "lesson_03_console": """import random
 import vcomputer as vc
 secret = random.randint(1, 100)
-guess = int(vc.read_line())
-if guess == secret:
-    vc.write('Попыток: 1')
+attempts = 0
+while True:
+    guess = int(vc.read_line())
+    attempts += 1
+    if guess == secret:
+        vc.write(f'Попыток: {attempts}')
+        break
 """,
     "lesson_04_pixel": "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.pixel(25, 19, vc.RED)\n",
     "lesson_05_palette": "import vcomputer as vc\nvc.set_color(5, 240, 80, 40)\n",
-    "lesson_06_functions": "def pixel_address(x, y, width):\n    return y * width + x\n",
+    "lesson_06_functions": "def in_bounds(x, y, width, height):\n    return 0 <= x < width and 0 <= y < height\n",
     "lesson_07_shapes": "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.line(4, 5, 8, 7, vc.RED)\n",
     "lesson_08_sprites": "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.sprite(30, 40, ['.#.', '###', '#.#'], {'#': vc.BLUE})\n",
     "lesson_09_animation": """import vcomputer as vc
 vc.set_mode(vc.MODE_GFX)
 for frame in range(60):
     vc.gfx.clear(vc.BLACK)
-    vc.gfx.pixel(10 + frame, 20, vc.YELLOW)
+    vc.gfx.pixel(10 + frame * 2, 20, vc.GREEN)
     vc.vsync()
 """,
     "lesson_10_pages": """import vcomputer as vc
@@ -80,40 +84,43 @@ vc.gfx.fill_rect(70, 50, 1, 1, vc.RED)
         if twice>=dy: err+=dy; x0+=sx
         if twice<=dx: err+=dx; y0+=sy
     return points
+def clipped_line(x0, y0, x1, y1, width, height):
+    return [p for p in bresenham_line(x0, y0, x1, y1) if 0 <= p[0] < width and 0 <= p[1] < height]
 """,
-    "lab_02_ring_buffer": """class RingBuffer:
-    def __init__(self, capacity): self.data=[None]*capacity; self.head=0; self.size=0
-    def push(self, value):
-        if self.size==len(self.data): return False
-        self.data[(self.head+self.size)%len(self.data)]=value; self.size+=1; return True
-    def pop(self):
-        if not self.size: return None
-        value=self.data[self.head]; self.head=(self.head+1)%len(self.data); self.size-=1; return value
-def ring_trace(values, capacity):
-    q=RingBuffer(capacity); accepted=[q.push(v) for v in values[:capacity]]
-    overflow=q.push(values[capacity]) if len(values)>capacity else None
-    first=q.pop()
-    if len(values)>capacity: accepted.extend([overflow,q.push(values[capacity])])
-    rest=[q.pop() for _ in range(capacity)]
-    drained=[first]+[v for v in rest if v is not None]
-    return [accepted, drained, q.pop() is None]
+    "lab_02_ring_buffer": """def ring_overwrite_trace(values, capacity):
+    buf = [None] * capacity
+    head = 0
+    size = 0
+    for v in values:
+        if size == capacity:
+            buf[head] = v
+            head = (head + 1) % capacity
+        else:
+            buf[(head + size) % capacity] = v
+            size += 1
+    return [buf[(head + i) % capacity] for i in range(size)]
 """,
-    "lab_03_rle": """def encode_runs(values):
-    out=[]
-    for value in values:
-        if out and out[-1]==value: out[-2]+=1
-        else: out.extend([1,value])
+    "lab_03_rle": """def encode_limited(values, max_run):
+    out = []
+    for v in values:
+        if out and out[-1] == v and out[-2] < max_run:
+            out[-2] += 1
+        else:
+            out.extend([1, v])
     return out
-def decode_runs(encoded):
-    out=[]
-    for i in range(0,len(encoded),2): out.extend([encoded[i+1]]*encoded[i])
-    return out
-def round_trip(values):
-    encoded=encode_runs(values)
-    return [encoded, decode_runs(encoded)]
 """,
-    "lab_04_time_step": "def distance_after_frames(speed, frames, fps):\n    return speed * frames / fps\n",
-    "lab_05_pcm": "import math\ndef make_samples(frequency, sample_rate, count):\n    return [round(127*math.sin(2*math.pi*frequency*i/sample_rate)) for i in range(count)]\n",
+    "lab_04_time_step": """def simulate_steps(speed, dt, total_time):
+    steps = int(total_time // dt + 1e-9)
+    return [steps, round(steps * speed * dt, 4)]
+""",
+    "lab_05_pcm": """import math
+def make_samples(frequency, sample_rate, count):
+    return [round(127*math.sin(2*math.pi*frequency*i/sample_rate)) for i in range(count)]
+def mix_waves(freq1, freq2, sample_rate, count):
+    a = make_samples(freq1, sample_rate, count)
+    b = make_samples(freq2, sample_rate, count)
+    return [max(-127, min(127, round((x + y) / 2))) for x, y in zip(a, b)]
+""",
     "lab_06_vm": """def run(program, memory):
     memory=list(memory); acc=0; pc=0; halted=False
     for _ in range(100):
@@ -122,6 +129,7 @@ def round_trip(values):
         if op=='LOAD': acc=memory[args[0]]
         elif op=='STORE': memory[args[0]]=acc
         elif op=='ADD': acc+=memory[args[0]]
+        elif op=='SUB': acc-=memory[args[0]]
         elif op=='JMP': pc=args[0]
         elif op=='JZ' and acc==0: pc=args[0]
         elif op=='HALT': halted=True; break

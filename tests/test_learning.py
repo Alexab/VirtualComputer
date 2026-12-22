@@ -98,10 +98,15 @@ def test_hints_reveal_in_order_and_survive_reload(tmp_path):
 def test_unit_view_explains_first_edit_and_where_output_appears(tmp_path):
     workspace = LearningWorkspace(tmp_path / "learn")
     unit = workspace.unit_view("python_01_start", "junior")
-    assert unit["first_step"].startswith("Выполни это задание в редакторе main.py")
+    assert unit["category"] == "python"
+    assert unit["first_step"].startswith("Выполните это задание в редакторе main.py")
     assert "«Привет, Виртуальный компьютер!»" in unit["first_step"]
     assert "**" not in unit["first_step"]
     assert unit["result_location"] and "print()" in unit["result_location"]
+    lab = workspace.unit_view("lab_01_line", "adult")
+    assert lab["category"] == "lab"
+    project = workspace.unit_view("lesson_17_project", "adult")
+    assert project["category"] == "project"
 
 
 def test_file_change_after_successful_check_is_visible(tmp_path):

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="Связь индекса цвета в пикселе с таблицей палитры RGB">
+<title>Связь индекса цвета в пикселе с таблицей палитры RGB</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="218" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Пиксель хранит только номер цвета (0–255), а RGB лежит в палитре</text>
+<rect x="28" y="72" width="170" height="74" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="113.0" y="105.0" text-anchor="middle" class="lbl" style="fill:#1e293b">Пиксель в VIDEO0</text>
+<text x="113.0" y="123.0" text-anchor="middle" class="sub">байт = 12 (индекс)</text>
+<line x1="198" y1="109" x2="258" y2="109" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="228.0" y="102.0" text-anchor="middle" class="sm muted">× 3 байта</text>
+<rect x="262" y="62" width="224" height="94" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="374.0" y="105.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">PALETTE + 12 * 3</text>
+<text x="374.0" y="123.0" text-anchor="middle" class="sub">R=20, G=180, B=240</text>
+<line x1="486" y1="109" x2="540" y2="109" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="544" y="72" width="144" height="74" rx="10" fill="rgb(20,180,240)" stroke="#0e4b85" stroke-width="2"/>
+<text x="616" y="114" text-anchor="middle" class="lbl" style="fill:#0f172a">Цвет на экране</text>
+<text x="28" y="196" class="sub">Изменив 3 байта палитры, Вы мгновенно перекрашиваете все пиксели с этим индексом без перерисовки экрана.</text>
+</svg>

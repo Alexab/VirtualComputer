@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="Цикл работы простой виртуальной машины">
+<title>Цикл работы простой виртуальной машины</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="218" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Виртуальная машина: PC → чтение инструкции → изменение ACC и memory</text>
+<rect x="26" y="68" width="174" height="88" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="113.0" y="108.0" text-anchor="middle" class="lbl" style="fill:#1e293b">Программа (program)</text>
+<text x="113.0" y="126.0" text-anchor="middle" class="sub">0: LOAD 0  1: ADD 1
+2: STORE 2 3: HALT</text>
+<line x1="200" y1="112" x2="250" y2="112" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="225.0" y="105.0" text-anchor="middle" class="sm muted">pc</text>
+<rect x="254" y="62" width="206" height="100" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="357.0" y="108.0" text-anchor="middle" class="lbl" style="fill:#1e293b">Исполнитель (CPU)</text>
+<text x="357.0" y="126.0" text-anchor="middle" class="sub">acc = 12 · pc = 4 · halted</text>
+<line x1="460" y1="112" x2="514" y2="112" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="487.0" y="105.0" text-anchor="middle" class="sm muted">LOAD/STORE</text>
+<rect x="518" y="68" width="174" height="88" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="605.0" y="108.0" text-anchor="middle" class="lbl mono" style="fill:#1e293b">Память (memory)</text>
+<text x="605.0" y="126.0" text-anchor="middle" class="sub">[7, 5, 12]</text>
+<text x="26" y="196" class="sub">Условный переход JZ меняет pc только при acc == 0; лимит 100 шагов защищает от бесконечного цикла.</text>
+</svg>

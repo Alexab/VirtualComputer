@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="Целочисленная линия Брезенхэма на сетке пикселей">
+<title>Целочисленная линия Брезенхэма на сетке пикселей</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="218" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Алгоритм Брезенхэма: выбор целых пикселей отрезка (10,10) → (14,12)</text>
+<rect x="56" y="62" width="42" height="42" fill="#fee2e2" stroke="#b91c1c"/>
+<text x="77" y="87" text-anchor="middle" class="sm mono">10,10</text>
+<rect x="98" y="62" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="119" y="87" text-anchor="middle" class="sm mono">11,10</text>
+<rect x="140" y="62" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="161" y="87" text-anchor="middle" class="sm mono">12,10</text>
+<rect x="182" y="62" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="203" y="87" text-anchor="middle" class="sm mono">13,10</text>
+<rect x="224" y="62" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="245" y="87" text-anchor="middle" class="sm mono">14,10</text>
+<rect x="56" y="104" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="77" y="129" text-anchor="middle" class="sm mono">10,11</text>
+<rect x="98" y="104" width="42" height="42" fill="#fee2e2" stroke="#b91c1c"/>
+<text x="119" y="129" text-anchor="middle" class="sm mono">11,11</text>
+<rect x="140" y="104" width="42" height="42" fill="#fee2e2" stroke="#b91c1c"/>
+<text x="161" y="129" text-anchor="middle" class="sm mono">12,11</text>
+<rect x="182" y="104" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="203" y="129" text-anchor="middle" class="sm mono">13,11</text>
+<rect x="224" y="104" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="245" y="129" text-anchor="middle" class="sm mono">14,11</text>
+<rect x="56" y="146" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="77" y="171" text-anchor="middle" class="sm mono">10,12</text>
+<rect x="98" y="146" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="119" y="171" text-anchor="middle" class="sm mono">11,12</text>
+<rect x="140" y="146" width="42" height="42" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="161" y="171" text-anchor="middle" class="sm mono">12,12</text>
+<rect x="182" y="146" width="42" height="42" fill="#fee2e2" stroke="#b91c1c"/>
+<text x="203" y="171" text-anchor="middle" class="sm mono">13,12</text>
+<rect x="224" y="146" width="42" height="42" fill="#fee2e2" stroke="#b91c1c"/>
+<text x="245" y="171" text-anchor="middle" class="sm mono">14,12</text>
+<line x1="77" y1="83" x2="245" y2="167" stroke="#1768b2" stroke-width="2" stroke-dasharray="5,4"/>
+<rect x="310" y="68" width="380" height="114" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="500.0" y="121.0" text-anchor="middle" class="lbl" style="fill:#1e293b">Накопление ошибки err = dx + dy</text>
+<text x="500.0" y="139.0" text-anchor="middle" class="sub">Если 2*err &gt;= dy → шаг по x; если 2*err &lt;= dx → шаг по y</text>
+</svg>

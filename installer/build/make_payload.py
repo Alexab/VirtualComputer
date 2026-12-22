@@ -41,7 +41,7 @@ def build_manifest(manifest, version, wheel_name, wheel_sha, full_sha=None):
         }
 
     py = manifest["python"]
-    return {
+    result = {
         "version": version,
         "python": {"version": py["version"], "tag": py["tag"], **entry(dict(py, kind="python"))},
         "wheels": [entry(a) for a in artifacts(manifest) if a["kind"] == "wheel"],
@@ -53,6 +53,11 @@ def build_manifest(manifest, version, wheel_name, wheel_sha, full_sha=None):
         },
         "release_page": rel["page"],
     }
+    if "vcredist" in manifest:
+        vc = dict(manifest["vcredist"], kind="vcredist")
+        vc.setdefault("mirror", vc["file"])
+        result["vcredist"] = {"version": vc["version"], **entry(vc)}
+    return result
 
 
 def add_tree(z, src, arc_prefix, suffixes):
@@ -65,8 +70,11 @@ def make_zip(path, man, wheel, docs_dir, heavy):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         z.writestr("manifest.json", json.dumps(man, ensure_ascii=False, indent=1))
         z.write(Path(__file__).with_name("probe.py"), "probe.py")
+        notices = ROOT / "THIRD_PARTY_NOTICES.md"
+        if notices.is_file():
+            z.write(notices, "THIRD_PARTY_NOTICES.md")
         z.write(wheel, f"vcomputer/{wheel.name}")
-        add_tree(z, Path(docs_dir), "docs", {".html"})
+        add_tree(z, Path(docs_dir), "docs", {".html", ".md", ".txt", ".json", ".svg", ".png", ".pdf", ".js"})
         add_tree(z, SRC / "examples", "examples", {".py"})
         add_tree(z, SRC / "lessons", "lessons", {".py", ".md"})
         if heavy:
@@ -75,6 +83,9 @@ def make_zip(path, man, wheel, docs_dir, heavy):
                     compress_type=zipfile.ZIP_STORED)
             for w in man["wheels"]:
                 z.write(CACHE / w["file"], f"wheels/{w['file']}", compress_type=zipfile.ZIP_STORED)
+            vc = man.get("vcredist")
+            if vc and (CACHE / vc["file"]).is_file():
+                z.write(CACHE / vc["file"], f"vcredist/{vc['file']}", compress_type=zipfile.ZIP_STORED)
     say(f"  {path.name}: {path.stat().st_size / 1e6:.1f} МБ")
 
 

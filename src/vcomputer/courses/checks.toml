@@ -17,10 +17,9 @@ success = "total рассчитан из двух переменных и рав
 
 [[checks]]
 id = "python_03_branch"
-kind = "stdout_contains"
-stdin = "может быть\n"
-expected = "Выбрали неопределённый ответ"
-success = "Новый вариант ответа обработан отдельной веткой."
+kind = "stdout_distinct_branches"
+cases = ["да\n", "нет\n", "может быть\n"]
+success = "Новый вариант ответа «может быть» обработан отдельной веткой."
 
 [[checks]]
 id = "python_04_eight_steps"
@@ -171,7 +170,7 @@ accept_frame_limit = true
 max_frames = 120
 minimum_script_bytes = 40
 headings = ["Как играть", "Что происходит в памяти", "Моё изменение"]
-success = "Проект запустился и содержит самооценку. Попроси партнёра проверить правила и код."
+success = "Проект запустился и содержит самооценку. Попросите партнёра или преподавателя проверить правила и код."
 
 [[checks]]
 id = "lab_01_line"
@@ -239,7 +238,7 @@ success = "Интерпретатор выполняет арифметику и
 id = "python_01_greeting_transfer"
 kind = "stdout_equals"
 expected = "Сегодня я написал свою программу!"
-success = "Ты изменил программу и проверил её на новом сообщении."
+success = "Вы изменили программу и проверили её на новом сообщении."
 
 [[checks]]
 id = "python_02_result_transfer"
@@ -264,11 +263,11 @@ expected = "Шаг 3\nШаг 4\nШаг 5"
 success = "Цикл вывел только заданный новый диапазон."
 
 [[checks]]
-id = "python_05_double_transfer"
+id = "python_05_triple_transfer"
 kind = "function_returns"
-name = "double"
-calls = [{ args = [7], expected = 14 }, { args = [-5], expected = -10 }, { args = [19], expected = 38 }]
-success = "Функция верно работает с новыми числами."
+name = "triple"
+calls = [{ args = [7], expected = 21 }, { args = [-5], expected = -15 }, { args = [0], expected = 0 }]
+success = "Функция triple верно утраивает положительное, отрицательное и нулевое значения."
 
 [[checks]]
 id = "python_06_inventory_transfer"
@@ -299,9 +298,9 @@ success = "Рамка построена при новых координата�
 id = "lesson_03_guess_transfer"
 kind = "text_contains"
 random_seed = 108
-input = "17\n"
-expected = "Попыток: 1"
-success = "Игра обработала новый воспроизводимый ввод и число."
+input = "10\n17\n"
+expected = "Попыток: 2"
+success = "Игра корректно обработала две попытки ввода и вывела их число."
 
 [[checks]]
 id = "lesson_04_pixel_transfer"
@@ -319,11 +318,17 @@ rgb = [240, 80, 40]
 success = "Новый индекс палитры получил заданный цвет RGB."
 
 [[checks]]
-id = "lesson_06_pixel_address_transfer"
+id = "lesson_06_bounds_transfer"
 kind = "function_returns"
-name = "pixel_address"
-calls = [{ args = [1, 2, 80], expected = 161 }, { args = [12, 7, 320], expected = 2252 }, { args = [639, 479, 640], expected = 307199 }]
-success = "Формула адреса верно работает на новых координатах и ширинах."
+name = "in_bounds"
+calls = [
+  { args = [0, 0, 320, 240], expected = true },
+  { args = [319, 239, 320, 240], expected = true },
+  { args = [320, 10, 320, 240], expected = false },
+  { args = [-1, 10, 320, 240], expected = false },
+  { args = [10, 240, 320, 240], expected = false },
+]
+success = "Функция in_bounds верно проверяет все границы экрана."
 
 [[checks]]
 id = "lesson_07_diagonal_transfer"
@@ -343,8 +348,12 @@ id = "lesson_09_motion_transfer"
 kind = "pixel_frames"
 capture_frames = [5, 20, 45]
 max_frames = 120
-frames = [{ frame = 5, x = 13, y = 20, color = 10 }, { frame = 20, x = 28, y = 20, color = 10, empty_pixels = [[27, 20]] }, { frame = 45, x = 53, y = 20, color = 10, empty_pixels = [[52, 20]] }]
-success = "Движение сохраняется на новых контрольных кадрах."
+frames = [
+  { frame = 5, x = 16, y = 20, color = 11 },
+  { frame = 20, x = 46, y = 20, color = 11, empty_pixels = [[44, 20]] },
+  { frame = 45, x = 96, y = 20, color = 11, empty_pixels = [[94, 20]] },
+]
+success = "Зелёная точка уверенно движется с удвоенной скоростью и очищает след."
 
 [[checks]]
 id = "lesson_10_page_flip_transfer"
@@ -403,44 +412,60 @@ success = "Новый результат сохранён на виртуаль�
 [[checks]]
 id = "lab_01_line_transfer"
 kind = "function_returns"
-name = "bresenham_line"
+name = "clipped_line"
 calls = [
-  { args = [1, 1, 1, 4], expected = [[1, 1], [1, 2], [1, 3], [1, 4]] },
-  { args = [4, 2, 2, 2], expected = [[4, 2], [3, 2], [2, 2]] },
+  { args = [-2, 1, 2, 1, 5, 5], expected = [[0, 1], [1, 1], [2, 1]] },
+  { args = [2, 2, 5, 5, 4, 4], expected = [[2, 2], [3, 3]] },
 ]
-success = "Алгоритм верно проходит вертикальный и обратный горизонтальный отрезки."
+success = "Алгоритм верно строит отрезок и отсекает точки за границами экрана."
 
 [[checks]]
 id = "lab_02_ring_buffer_transfer"
 kind = "function_returns"
-name = "ring_trace"
-calls = [{ args = [[7, 1, 4, 9], 3], expected = [[true, true, true, false, true], [7, 1, 4, 9], true] }]
-success = "Кольцевая очередь сохраняет новый набор значений и освобождает пустую очередь."
+name = "ring_overwrite_trace"
+calls = [
+  { args = [[7, 1, 4, 9], 3], expected = [1, 4, 9] },
+  { args = [[10, 20, 30, 40, 50], 2], expected = [40, 50] },
+]
+success = "Кольцевой буфер с перезаписью корректно вытесняет самые старые элементы."
 
 [[checks]]
 id = "lab_03_rle_transfer"
 kind = "function_returns"
-name = "round_trip"
-calls = [{ args = [[5, 5, 5, 5, 2, 2, 9, 9, 9]], expected = [[4, 5, 2, 2, 3, 9], [5, 5, 5, 5, 2, 2, 9, 9, 9]] }, { args = [[]], expected = [[], []] }]
-success = "RLE сжал новые серии и восстановил исходный список."
+name = "encode_limited"
+calls = [
+  { args = [[5, 5, 5, 5, 5, 2, 2], 3], expected = [3, 5, 2, 5, 2, 2] },
+  { args = [[9, 9, 9, 9], 2], expected = [2, 9, 2, 9] },
+  { args = [[], 3], expected = [] },
+]
+success = "RLE корректно разбивает длинные серии по ограничению max_run."
 
 [[checks]]
 id = "lab_04_time_step_transfer"
 kind = "function_returns"
-name = "distance_after_frames"
-calls = [{ args = [75, 144, 72], expected = 150 }, { args = [75, 240, 120], expected = 150 }, { args = [20, 30, 30], expected = 20 }]
-success = "Модель времени сохраняет ожидаемое движение при новых скоростях кадров."
+name = "simulate_steps"
+calls = [
+  { args = [60, 0.25, 1.0], expected = [4, 60.0] },
+  { args = [100, 0.1, 0.35], expected = [3, 30.0] },
+]
+success = "Фиксированный шаг моделирования dt воспроизводимо вычисляет число шагов и позицию."
 
 [[checks]]
 id = "lab_05_pcm_transfer"
 kind = "function_returns"
-name = "make_samples"
-calls = [{ args = [2, 8, 8], expected = [0, 127, 0, -127, 0, 127, 0, -127] }, { args = [1, 12, 6], expected = [0, 63, 110, 127, 110, 63] }]
-success = "Сэмплы повторяют новые периоды с заданной амплитудой."
+name = "mix_waves"
+calls = [
+  { args = [1, 1, 8, 8], expected = [0, 90, 127, 90, 0, -90, -127, -90] },
+  { args = [1, 0, 8, 4], expected = [0, 45, 64, 45] },
+]
+success = "Смешивание двух сигналов PCM работает корректно в пределах [-127, 127]."
 
 [[checks]]
 id = "lab_06_vm_transfer"
 kind = "function_returns"
 name = "run"
-calls = [{ args = [[['LOAD', 1], ['ADD', 2], ['STORE', 0], ['HALT']], [0, 3, 8]], expected = { acc = 11, memory = [11, 3, 8], pc = 4, halted = true } }]
-success = "Виртуальная машина исполнила новую программу и обновила память."
+calls = [
+  { args = [[['LOAD', 0], ['SUB', 1], ['STORE', 2], ['HALT']], [15, 6, 0]], expected = { acc = 9, memory = [15, 6, 9], pc = 4, halted = true } },
+  { args = [[['LOAD', 0], ['SUB', 1], ['JZ', 4], ['STORE', 2], ['HALT']], [5, 5, 99]], expected = { acc = 0, memory = [5, 5, 99], pc = 5, halted = true } },
+]
+success = "Виртуальная машина корректно исполнила новую команду SUB и условный переход."

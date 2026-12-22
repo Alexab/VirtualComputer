@@ -37,7 +37,7 @@ def _arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browsers", default="chromium,firefox",
                         help="список через запятую: chromium,firefox,chrome,msedge")
-    parser.add_argument("--widths", default="960,1200,1440,1920",
+    parser.add_argument("--widths", default="390,960,1280,1440,1920",
                         help="ширины CSS viewport для проверки переполнения")
     parser.add_argument("--url", help="проверить уже запущенный помощник по этому localhost URL")
     parser.add_argument("--verify-shutdown", action="store_true",
@@ -166,6 +166,39 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         progress = page.evaluate("request('/api/progress')")
         assert page.locator("#workspace-path").inner_text() == progress["workspace_path"]
         expect(page.locator("#open-workspace")).to_be_enabled()
+
+        # Проверка встроенной справки /docs/guide.html
+        guide_status = page.evaluate("fetch('/docs/guide.html').then(r => r.status)")
+        assert guide_status == 200, f"{name}: /docs/guide.html returned {guide_status}"
+
+        # Проверка переключения тёмной темы
+        page.locator("#theme-mode").click()
+        assert page.evaluate("document.documentElement.dataset.theme") in ("dark", "light")
+        page.locator("#theme-mode").click()
+
+        # Проверка реального различия контента junior / adult и интерактивного квиза
+        page.locator("#units button").nth(6).click()
+        page.wait_for_function("() => document.querySelector('#content').innerHTML.length > 100")
+        junior_html = page.locator("#content").inner_html()
+        expect(page.locator("#quiz-panel")).to_be_visible()
+        page.locator("#quiz-list .quiz-option").first.click()
+        expect(page.locator("#quiz-list .quiz-explanation").first).to_be_visible()
+
+        page.locator("#track").select_option("adult")
+        expect(page.locator("#track")).to_have_value("adult")
+        expect(page.locator("#units button").first).to_be_enabled(timeout=15000)
+        adult_html = page.locator("#content").inner_html()
+        assert junior_html != adult_html, f"{name}: junior and adult lesson HTML did not differ"
+        page.locator("#track").select_option("junior")
+        expect(page.locator("#track")).to_have_value("junior")
+        expect(page.locator("#units button").first).to_be_enabled(timeout=15000)
+
+        # Проверка выхода из редактора по Esc -> Tab (без keyboard trap)
+        page.locator("#code-editor").focus()
+        page.keyboard.press("Escape")
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.id") != "code-editor", (
+            f"{name}: Esc -> Tab did not leave #code-editor")
 
         for track in ("junior", "adult"):
             if page.locator("#track").input_value() != track:

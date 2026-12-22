@@ -69,3 +69,12 @@ python = "any"
 url = "https://files.pythonhosted.org/packages/61/54/188fcc228c71a4ae33244008af08c2e7b1945b657390f56d82dfbe4059f0/markdown-3.11.4-py3-none-any.whl"
 sha256 = "2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075"
 size = 119551
+
+[vcredist]
+# Microsoft Visual C++ 2015-2022 Redistributable (x64), запускается только если в реестре отсутствует
+version = "14.44.35211.0"
+file = "vc_redist.x64.exe"
+mirror = "vc_redist.x64.exe"
+url = "https://download.visualstudio.microsoft.com/download/pr/e9604e21-4b79-4096-a4b3-1b63d4b55b4d/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe"
+sha256 = "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b"
+size = 25635768

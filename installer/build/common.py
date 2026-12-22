@@ -22,11 +22,15 @@ def load_manifest():
 
 
 def artifacts(manifest):
-    """Все тяжёлые артефакты: переносимый Python и колёса."""
+    """Все тяжёлые артефакты: переносимый Python, колёса и VC++ Redistributable."""
     py = dict(manifest["python"], kind="python")
     items = [py]
     for w in manifest["wheels"]:
         items.append(dict(w, kind="wheel", mirror=w.get("mirror", w["file"])))
+    if "vcredist" in manifest:
+        vc = dict(manifest["vcredist"], kind="vcredist")
+        vc.setdefault("mirror", vc["file"])
+        items.append(vc)
     return items
 
 

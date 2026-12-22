@@ -16,8 +16,9 @@ except ModuleNotFoundError:  # Python 3.10
 from importlib import resources
 from pathlib import Path
 
-from .memmap import FONT8, MODE_GFX, PALETTE, PAGES, SND_CH, VIDEO0, VID_SHOW
+from .memmap import FONT8, MODE_GFX, PALETTE, PAGES, SND_CH, TXT_FONT_H, VIDEO0, VID_SHOW
 from .learning import LearningError
+from .proc_tree import ProcessJob, kill_process_tree, popen_tree_kwargs
 
 
 _FRAME_LIMIT = 600
@@ -67,6 +68,18 @@ def _read_u16(mem, address):
     return mem[address] | (mem[address + 1] << 8)
 
 
+def _active_page(memory):
+    if len(memory) > VID_SHOW:
+        return PAGES[memory[VID_SHOW] & 1]
+    return VIDEO0
+
+
+def _text_font_height(memory):
+    if len(memory) > TXT_FONT_H and memory[TXT_FONT_H] in (8, 16):
+        return int(memory[TXT_FONT_H])
+    return 8
+
+
 def _evaluate(check, report, memory, project):
     kind = check.get("kind")
     stdout = report.get("stdout", "")
@@ -100,6 +113,21 @@ def _evaluate(check, report, memory, project):
         passed = isinstance(value, list) and expected in value
         return passed, "" if passed else f"В списке {check['variable']} не найден элемент {expected!r}."
 
+    if kind == "stdout_distinct_branches":
+        outputs = report.get("branch_outputs", [])
+        cases = check.get("cases", [])
+        if not isinstance(outputs, list) or len(outputs) != len(cases):
+            return False, "Не удалось проверить программу на всех тестовых ответах."
+        cleaned = [str(item).replace("\r\n", "\n").strip() for item in outputs]
+        if any(not item for item in cleaned):
+            return False, "Для каждого из трёх ответов программа должна вывести непустую строку."
+        if len(set(cleaned)) != len(cleaned):
+            return False, (
+                "Ответ на «может быть» совпал с одним из остальных вариантов. "
+                f"Полученные выводы: {cleaned!r}"
+            )
+        return True, ""
+
     if kind == "global_product":
         values = report.get("observed_globals", {})
         left, right, result = (values.get(check[key]) for key in ("left", "right", "result"))
@@ -114,11 +142,12 @@ def _evaluate(check, report, memory, project):
 
     if kind == "text_cell":
         width, height = report.get("width", 0), report.get("height", 0)
-        cols = width // 8
+        font_h = _text_font_height(memory)
+        cols, rows = width // 8, height // font_h
         col, row = int(check["col"]), int(check["row"])
-        if report.get("mode") != 0 or not cols or not 0 <= col < cols or not 0 <= row < height // 8:
+        if report.get("mode") != 0 or not cols or not 0 <= col < cols or not 0 <= row < rows:
             return False, "Компьютер должен быть в текстовом режиме, а клетка — на экране."
-        address = VIDEO0 + (row * cols + col) * 4
+        address = _active_page(memory) + (row * cols + col) * 4
         expected_char = ord(check["char"])
         actual_char = _read_u16(memory, address)
         actual_fg = memory[address + 2] if address + 2 < len(memory) else None
@@ -131,13 +160,15 @@ def _evaluate(check, report, memory, project):
 
     if kind == "text_contains":
         width, height = report.get("width", 0), report.get("height", 0)
-        cols, rows = width // 8, height // 8
+        font_h = _text_font_height(memory)
+        cols, rows = width // 8, height // font_h
         if report.get("mode") != 0 or not cols or not rows:
             return False, "Компьютер должен быть в текстовом режиме."
+        page_base = _active_page(memory)
         chars = []
         for row in range(rows):
             for col in range(cols):
-                code = _read_u16(memory, VIDEO0 + (row * cols + col) * 4)
+                code = _read_u16(memory, page_base + (row * cols + col) * 4)
                 if code:
                     chars.append(chr(code))
                 else:
@@ -150,11 +181,13 @@ def _evaluate(check, report, memory, project):
 
     if kind == "text_frame":
         width, height = report.get("width", 0), report.get("height", 0)
-        cols, rows = width // 8, height // 8
+        font_h = _text_font_height(memory)
+        cols, rows = width // 8, height // font_h
         x, y = int(check["col"]), int(check["row"])
         w, h = int(check["width"]), int(check["height"])
         if report.get("mode") != 0 or w < 2 or h < 2 or x < 0 or y < 0 or x + w > cols or y + h > rows:
             return False, "Рамка должна целиком помещаться в текстовом режиме."
+        page_base = _active_page(memory)
         wanted = {}
         for col in range(x + 1, x + w - 1):
             wanted[(col, y)] = "─"
@@ -166,7 +199,7 @@ def _evaluate(check, report, memory, project):
                        (x, y + h - 1): "└", (x + w - 1, y + h - 1): "┘"})
         wrong = []
         for (col, row), char in wanted.items():
-            address = VIDEO0 + (row * cols + col) * 4
+            address = page_base + (row * cols + col) * 4
             if _read_u16(memory, address) != ord(char):
                 wrong.append(f"({col}, {row}) → {char}")
         return not wrong, "" if not wrong else "Не найдены элементы рамки: " + ", ".join(wrong[:8])
@@ -175,10 +208,10 @@ def _evaluate(check, report, memory, project):
         width, height = report.get("width", 0), report.get("height", 0)
         x, y = int(check["x"]), int(check["y"])
         if report.get("mode") != MODE_GFX:
-            return False, "Переключи компьютер в графический режим MODE_GFX."
+            return False, "Переключите компьютер в графический режим MODE_GFX."
         if not (0 <= x < width and 0 <= y < height):
             return False, "Проверяемая точка должна находиться внутри экрана."
-        address = VIDEO0 + y * width + x
+        address = _active_page(memory) + y * width + x
         actual = memory[address] if address < len(memory) else None
         expected = int(check["color"])
         passed = actual == expected
@@ -187,17 +220,18 @@ def _evaluate(check, report, memory, project):
     if kind == "pixel_set":
         width, height = report.get("width", 0), report.get("height", 0)
         if report.get("mode") != MODE_GFX:
-            return False, "Переключи компьютер в графический режим MODE_GFX."
+            return False, "Переключите компьютер в графический режим MODE_GFX."
+        page_base = _active_page(memory)
         wrong = []
         for item in check.get("pixels", []):
             x, y, expected = map(int, item)
-            address = VIDEO0 + y * width + x
+            address = page_base + y * width + x
             actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
             if actual != expected:
                 wrong.append(f"({x}, {y}): ожидался цвет {expected}, получен {actual}")
         for item in check.get("empty_pixels", []):
             x, y = map(int, item)
-            address = VIDEO0 + y * width + x
+            address = page_base + y * width + x
             actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
             if actual != 0:
                 wrong.append(f"({x}, {y}): фон спрайта должен быть прозрачным, получен {actual}")
@@ -345,18 +379,70 @@ def _diagnostics(check, report, memory, project, detail):
 
     if kind == "pixel_set" and report.get("mode") == MODE_GFX:
         width, height = int(report.get("width", 0)), int(report.get("height", 0))
+        page_base = _active_page(memory)
         for x, y, expected in check.get("pixels", []):
             x, y, expected = int(x), int(y), int(expected)
-            address = VIDEO0 + y * width + x
+            address = page_base + y * width + x
             actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
             if actual != expected:
                 add("Цветные точки спрайта", f"({x}, {y})", f"цвет {expected}", f"цвет {actual}")
         for x, y in check.get("empty_pixels", []):
             x, y = int(x), int(y)
-            address = VIDEO0 + y * width + x
+            address = page_base + y * width + x
             actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
             if actual != 0:
                 add("Прозрачный фон", f"({x}, {y})", "прозрачность (цвет 0)", f"цвет {actual}")
+    elif kind == "pixel" and report.get("mode") == MODE_GFX:
+        width, height = int(report.get("width", 0)), int(report.get("height", 0))
+        x, y, expected = int(check["x"]), int(check["y"]), int(check["color"])
+        address = _active_page(memory) + y * width + x
+        actual = memory[address] if 0 <= x < width and 0 <= y < height and address < len(memory) else None
+        if actual != expected:
+            add("Пиксель экрана", f"({x}, {y})", f"цвет {expected}", f"цвет {actual}")
+    elif kind == "text_cell" and report.get("mode") == 0:
+        width, height = int(report.get("width", 0)), int(report.get("height", 0))
+        font_h = _text_font_height(memory)
+        cols, row_count = width // 8, height // font_h
+        col, row = int(check["col"]), int(check["row"])
+        if 0 <= col < cols and 0 <= row < row_count:
+            address = _active_page(memory) + (row * cols + col) * 4
+            actual_char = _read_u16(memory, address)
+            actual_fg = memory[address + 2] if address + 2 < len(memory) else None
+            if actual_char != ord(check["char"]):
+                got = chr(actual_char) if actual_char else "пусто"
+                add("Текстовая клетка", f"({col}, {row})", f"символ {check['char']!r}", f"{got!r} (код {actual_char})")
+            if actual_fg != int(check["fg"]):
+                add("Цвет символа", f"({col}, {row})", f"цвет {check['fg']}", f"цвет {actual_fg}")
+    elif kind == "text_frame" and report.get("mode") == 0:
+        width, height = int(report.get("width", 0)), int(report.get("height", 0))
+        font_h = _text_font_height(memory)
+        cols, row_count = width // 8, height // font_h
+        x, y, w, h = int(check["col"]), int(check["row"]), int(check["width"]), int(check["height"])
+        if w >= 2 and h >= 2 and x >= 0 and y >= 0 and x + w <= cols and y + h <= row_count:
+            page_base = _active_page(memory)
+            wanted = {(col, y): "─" for col in range(x + 1, x + w - 1)}
+            wanted.update({(col, y + h - 1): "─" for col in range(x + 1, x + w - 1)})
+            wanted.update({(x, row): "│" for row in range(y + 1, y + h - 1)})
+            wanted.update({(x + w - 1, row): "│" for row in range(y + 1, y + h - 1)})
+            wanted.update({(x, y): "┌", (x + w - 1, y): "┐", (x, y + h - 1): "└", (x + w - 1, y + h - 1): "┘"})
+            for (col, row), char in sorted(wanted.items(), key=lambda pair: (pair[0][1], pair[0][0])):
+                code = _read_u16(memory, page_base + (row * cols + col) * 4)
+                if code != ord(char):
+                    got = chr(code) if code else "пусто"
+                    add("Элементы рамки", f"({col}, {row})", f"символ {char!r}", f"{got!r}")
+    elif kind == "palette_rgb":
+        offset = PALETTE + int(check["index"]) * 3
+        actual = tuple(memory[offset:offset + 3])
+        expected = tuple(int(v) for v in check["rgb"])
+        if actual != expected:
+            add("Палитра", f"цвет {check['index']}", f"RGB {expected}", f"RGB {actual}")
+    elif kind == "font_bytes":
+        offset = FONT8 + int(check["glyph"]) * 8 + int(check["row"])
+        actual = memory[offset] if 0 <= offset < len(memory) else None
+        expected = int(check["value"])
+        if actual != expected:
+            add("Глиф шрифта", f"код {check['glyph']}, строка {check['row']}", f"0x{expected:02X} ({expected})",
+                f"0x{actual:02X} ({actual})" if actual is not None else "вне памяти")
     elif kind == "pixel_frames":
         import base64
         snapshots = report.get("frame_snapshots", {})
@@ -447,17 +533,22 @@ def check_task(task_id, script, project_root, timeout=15):
             "VCOMPUTER_CHECK_CAPTURE_FRAMES": json.dumps(check.get("capture_frames", [])),
             "VCOMPUTER_CHECK_KEY_EVENTS": json.dumps(check.get("key_events", [])),
             "VCOMPUTER_CHECK_MOUSE_EVENTS": json.dumps(check.get("mouse_events", [])),
+            "VCOMPUTER_CHECK_STDIN_CASES": json.dumps(
+                check.get("cases", []) if check.get("kind") == "stdout_distinct_branches" else [],
+                ensure_ascii=False,
+            ),
         })
         env.pop("VCOMPUTER_INSPECTOR_PATH", None)
         env.pop("VCOMPUTER_EXIT", None)
-        kwargs = {}
+        kwargs = popen_tree_kwargs()
         if os.name == "nt":
-            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) |
-                                        getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        else:
-            kwargs["start_new_session"] = True
+            kwargs["creationflags"] = (
+                kwargs.get("creationflags", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
         proc = subprocess.Popen(command, cwd=str(project), env=env, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
+        job = ProcessJob()
+        job.assign(proc)
         output = bytearray()
         output_truncated = False
         output_lock = threading.Lock()
@@ -486,8 +577,10 @@ def check_task(task_id, script, project_root, timeout=15):
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            _kill(proc)
-            return {"passed": False, "code": 3, "message": "Проверка превысила ограничение времени. Останови бесконечный цикл и попробуй снова."}
+            kill_process_tree(proc, job=job)
+            return {"passed": False, "code": 3, "message": "Проверка превысила ограничение времени. Остановите бесконечный цикл и попробуйте снова."}
+        finally:
+            job.close()
         reader.join(timeout=1)
         with output_lock:
             stdout = bytes(output).decode("utf-8", errors="replace")

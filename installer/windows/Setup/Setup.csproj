@@ -36,6 +36,7 @@
     <Compile Include="Downloader.cs" />
     <Compile Include="Analysis.cs" />
     <Compile Include="Engine.cs" />
+    <Compile Include="InstallSwitch.cs" />
     <Compile Include="WizardForm.cs" />
     <Compile Include="FallbackDialog.cs" />
     <Compile Include="$(ShareDir)InstallRecord.cs" Link="Shared\InstallRecord.cs" />
@@ -43,6 +44,8 @@
     <Compile Include="$(ShareDir)UserData.cs" Link="Shared\UserData.cs" />
     <Compile Include="$(ShareDir)Uninstaller.cs" Link="Shared\Uninstaller.cs" />
     <Compile Include="$(ShareDir)LearnTrayControl.cs" Link="Shared\LearnTrayControl.cs" />
+    <Compile Include="$(ShareDir)LongPathPolicy.cs" Link="Shared\LongPathPolicy.cs" />
+    <Compile Include="$(ShareDir)DpiBootstrap.cs" Link="Shared\DpiBootstrap.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(PayloadZip)" Condition="'$(PayloadZip)' != ''">

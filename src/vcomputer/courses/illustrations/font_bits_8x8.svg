@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 218" width="720" height="218" role="img" aria-label="Битовая маска строки глифа 8x8">
+<title>Битовая маска строки глифа 8x8</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="216" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Строка глифа 8×8: байт 0x7C = 0b01111100 (бит 7 — слева)</text>
+<text x="74" y="66" text-anchor="middle" class="sm muted">бит 7 (128)</text>
+<rect x="40" y="76" width="68" height="58" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="74" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">0</text>
+<text x="152" y="66" text-anchor="middle" class="sm muted">бит 6 (64)</text>
+<rect x="118" y="76" width="68" height="58" rx="6" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="152" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">1</text>
+<text x="230" y="66" text-anchor="middle" class="sm muted">бит 5 (32)</text>
+<rect x="196" y="76" width="68" height="58" rx="6" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="230" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">1</text>
+<text x="308" y="66" text-anchor="middle" class="sm muted">бит 4 (16)</text>
+<rect x="274" y="76" width="68" height="58" rx="6" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="308" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">1</text>
+<text x="386" y="66" text-anchor="middle" class="sm muted">бит 3 (8)</text>
+<rect x="352" y="76" width="68" height="58" rx="6" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="386" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">1</text>
+<text x="464" y="66" text-anchor="middle" class="sm muted">бит 2 (4)</text>
+<rect x="430" y="76" width="68" height="58" rx="6" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="464" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">1</text>
+<text x="542" y="66" text-anchor="middle" class="sm muted">бит 1 (2)</text>
+<rect x="508" y="76" width="68" height="58" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="542" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">0</text>
+<text x="620" y="66" text-anchor="middle" class="sm muted">бит 0 (1)</text>
+<rect x="586" y="76" width="68" height="58" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="620" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">0</text>
+<text x="40" y="168" class="sm mono">64 + 32 + 16 + 8 + 4 = 124 = 0x7C → зажжены 5 центральных пикселей строки</text>
+<text x="40" y="194" class="sub">Адрес глифа: FONT8 + code * 8, где для ASCII code == ord(ch), а для кириллицы code = vc.to_code(ch).</text>
+</svg>

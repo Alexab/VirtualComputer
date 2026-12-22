@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 232" width="720" height="232" role="img" aria-label="Дискретные отсчёты PCM синусоиды">
+<title>Дискретные отсчёты PCM синусоиды</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="230" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Дискретизация синусоиды PCM: 8 отсчётов на период (амплитуда ±127)</text>
+<line x1="40" y1="126" x2="670" y2="126" stroke="#cbd5e1" stroke-width="1.5"/>
+<polyline points="52.0,126.0 58.0,122.4 64.0,118.7 70.0,115.1 76.0,111.6 82.0,108.1 88.0,104.6 94.0,101.3 100.0,98.1 106.0,94.9 112.0,91.9 118.0,89.0 124.0,86.3 130.0,83.7 136.0,81.3 142.0,79.1 148.0,77.0 154.0,75.2 160.0,73.5 166.0,72.1 172.0,70.8 178.0,69.8 184.0,69.0 190.0,68.5 196.0,68.1 202.0,68.0 208.0,68.1 214.0,68.5 220.0,69.0 226.0,69.8 232.0,70.8 238.0,72.1 244.0,73.5 250.0,75.2 256.0,77.0 262.0,79.1 268.0,81.3 274.0,83.7 280.0,86.3 286.0,89.0 292.0,91.9 298.0,94.9 304.0,98.1 310.0,101.3 316.0,104.6 322.0,108.1 328.0,111.6 334.0,115.1 340.0,118.7 346.0,122.4 352.0,126.0 358.0,129.6 364.0,133.3 370.0,136.9 376.0,140.4 382.0,143.9 388.0,147.4 394.0,150.7 400.0,153.9 406.0,157.1 412.0,160.1 418.0,163.0 424.0,165.7 430.0,168.3 436.0,170.7 442.0,172.9 448.0,175.0 454.0,176.8 460.0,178.5 466.0,179.9 472.0,181.2 478.0,182.2 484.0,183.0 490.0,183.5 496.0,183.9 502.0,184.0 508.0,183.9 514.0,183.5 520.0,183.0 526.0,182.2 532.0,181.2 538.0,179.9 544.0,178.5 550.0,176.8 556.0,175.0 562.0,172.9 568.0,170.7 574.0,168.3 580.0,165.7 586.0,163.0 592.0,160.1 598.0,157.1 604.0,153.9 610.0,150.7 616.0,147.4 622.0,143.9 628.0,140.4 634.0,136.9 640.0,133.3 646.0,129.6" fill="none" stroke="#1768b2" stroke-width="2" opacity="0.45"/>
+<line x1="52.0" y1="126" x2="52.0" y2="126.0" stroke="#157347" stroke-width="2.5"/>
+<circle cx="52.0" cy="126.0" r="5" fill="#157347"/>
+<text x="52.0" y="116.0" text-anchor="middle" class="sm mono">0</text>
+<line x1="127.0" y1="126" x2="127.0" y2="84.9" stroke="#157347" stroke-width="2.5"/>
+<circle cx="127.0" cy="84.9" r="5" fill="#157347"/>
+<text x="127.0" y="74.9" text-anchor="middle" class="sm mono">90</text>
+<line x1="202.0" y1="126" x2="202.0" y2="68.0" stroke="#157347" stroke-width="2.5"/>
+<circle cx="202.0" cy="68.0" r="5" fill="#157347"/>
+<text x="202.0" y="58.0" text-anchor="middle" class="sm mono">127</text>
+<line x1="277.0" y1="126" x2="277.0" y2="84.9" stroke="#157347" stroke-width="2.5"/>
+<circle cx="277.0" cy="84.9" r="5" fill="#157347"/>
+<text x="277.0" y="74.9" text-anchor="middle" class="sm mono">90</text>
+<line x1="352.0" y1="126" x2="352.0" y2="126.0" stroke="#157347" stroke-width="2.5"/>
+<circle cx="352.0" cy="126.0" r="5" fill="#157347"/>
+<text x="352.0" y="116.0" text-anchor="middle" class="sm mono">0</text>
+<line x1="427.0" y1="126" x2="427.0" y2="167.1" stroke="#157347" stroke-width="2.5"/>
+<circle cx="427.0" cy="167.1" r="5" fill="#157347"/>
+<text x="427.0" y="185.1" text-anchor="middle" class="sm mono">-90</text>
+<line x1="502.0" y1="126" x2="502.0" y2="184.0" stroke="#157347" stroke-width="2.5"/>
+<circle cx="502.0" cy="184.0" r="5" fill="#157347"/>
+<text x="502.0" y="202.0" text-anchor="middle" class="sm mono">-127</text>
+<line x1="577.0" y1="126" x2="577.0" y2="167.1" stroke="#157347" stroke-width="2.5"/>
+<circle cx="577.0" cy="167.1" r="5" fill="#157347"/>
+<text x="577.0" y="185.1" text-anchor="middle" class="sm mono">-90</text>
+<text x="40" y="212" class="sub">Смешивание двух волн = среднее их амплитуд с ограничением диапазона [-127, 127].</text>
+</svg>

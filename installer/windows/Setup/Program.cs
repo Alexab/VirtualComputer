@@ -14,9 +14,14 @@ namespace VirtualComputer.Setup
         [STAThread]
         static int Main(string[] args)
         {
+            var opt = Options.Parse(args);
+            if (!opt.Quiet && opt.Errors.Count == 0)
+            {
+                int? dpiExit = DpiBootstrap.Run(args);
+                if (dpiExit.HasValue) return dpiExit.Value;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            var opt = Options.Parse(args);
             if (opt.Errors.Count > 0)
             {
                 string msg = opt.Errors.Contains("help") ? Options.Help : string.Join("\n", opt.Errors) + "\n\n" + Options.Help;
@@ -27,6 +32,7 @@ namespace VirtualComputer.Setup
             var session = new Session(opt);
             try
             {
+                if (opt.Action == "uninstall") return session.RunUninstall();
                 if (opt.Quiet) return session.RunQuiet();
                 using (var form = new WizardForm(session))
                 {
@@ -122,11 +128,42 @@ namespace VirtualComputer.Setup
 
         public InstallRecord Install(InstallPlan plan, Action<int, string> progress, CancellationToken cancel)
         {
+            InstallSwitch.Recover(plan.ProgramDir);
             var engine = new Engine(Payload, new ArtifactSource(Payload, Options.Mirror, Log.Write), Log);
             if (progress != null) engine.Progress += progress;
             Installed = engine.Run(plan, ExistingForPlan(plan), cancel);
             Log.CopyTo(Path.Combine(plan.ProgramDir, "install.log"));
             return Installed;
+        }
+
+        public int RunUninstall()
+        {
+            Analyze();
+            var existing = Report.Existing;
+            if (existing == null)
+            {
+                Log.Write("Установленная версия Virtual Computer не найдена.");
+                return ExitCodes.Error;
+            }
+            if (existing.AllUsers && !Report.IsAdmin)
+            {
+                Log.Write("Для удаления установки для всех пользователей нужны права администратора.");
+                return ExitCodes.NeedAdmin;
+            }
+            string workspace = Path.Combine(existing.ResolveUserDir(), "Обучение");
+            if (LearnTrayControl.IsRunning(existing.LauncherExe))
+            {
+                LearnTrayControl.Send(workspace, "shutdown", 1000);
+                if (!LearnTrayControl.WaitForExit(existing.LauncherExe, 8000))
+                {
+                    Log.Write("Учебный помощник не завершился. Закройте его через значок в трее и повторите удаление.");
+                    return ExitCodes.Error;
+                }
+            }
+            InstallSwitch.Recover(existing.ProgramDir);
+            bool ok = Uninstaller.Remove(existing, Log.Write);
+            Log.Write(ok ? "Удаление завершено." : "Не удалось удалить часть файлов.");
+            return ok ? ExitCodes.Ok : ExitCodes.Error;
         }
 
         // --- тихий режим ---------------------------------------------------------

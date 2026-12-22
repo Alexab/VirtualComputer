@@ -81,6 +81,8 @@ namespace VirtualComputer.Setup
                         string learnDir = arg ?? Path.Combine(userDir, "Обучение");
                         Directory.CreateDirectory(learnDir);
                         return RunLearningTray(rec, learnDir);
+                    case "docs":
+                        return OpenDocs(rec, arg);
                     case "setup-user":
                         UserData.Ensure(rec, null);
                         return 0;
@@ -106,6 +108,20 @@ namespace VirtualComputer.Setup
             if (arg.StartsWith("@user", StringComparison.OrdinalIgnoreCase))
                 return rec.ResolveUserDir() + arg.Substring(5);
             return arg;
+        }
+
+        static int OpenDocs(InstallRecord rec, string page)
+        {
+            string target = string.IsNullOrEmpty(page)
+                ? Path.Combine(rec.DocsDir, "index.html")
+                : Path.Combine(rec.DocsDir, page);
+            string fullTarget = Path.GetFullPath(target);
+            string fullDocs = Path.GetFullPath(rec.DocsDir);
+            if (!fullTarget.StartsWith(fullDocs.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(fullTarget))
+                return Fail("Документация не найдена: " + fullTarget);
+            Process.Start(new ProcessStartInfo(fullTarget) { UseShellExecute = true });
+            return 0;
         }
 
         static int Start(string exe, string[] args, string cwd, InstallRecord rec, bool console, bool raw = false)
@@ -219,6 +235,7 @@ namespace VirtualComputer.Setup
                 var menu = new ContextMenuStrip();
                 menu.Items.Add("Открыть помощник", null, (s, e) => OpenBrowser());
                 menu.Items.Add("Открыть папку работ", null, (s, e) => Process.Start("explorer.exe", workspace));
+                menu.Items.Add("Справка и документация", null, (s, e) => OpenDocs(record, "index.html"));
                 menu.Items.Add("Остановить программу", null, (s, e) => Post("/api/stop"));
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("Завершить", null, (s, e) => Shutdown());
@@ -274,6 +291,7 @@ namespace VirtualComputer.Setup
                 {
                     var request = (HttpWebRequest)WebRequest.Create(url.TrimEnd('/') + path);
                     request.Method = "POST"; request.ContentType = "application/json";
+                    request.Timeout = 5000; request.ReadWriteTimeout = 5000;
                     request.Headers["X-VC-Token"] = token; request.Headers["Origin"] = new Uri(url).GetLeftPart(UriPartial.Authority);
                     byte[] body = Encoding.UTF8.GetBytes("{}"); request.ContentLength = body.Length;
                     using (var stream = request.GetRequestStream()) stream.Write(body, 0, body.Length);
@@ -334,6 +352,18 @@ namespace VirtualComputer.Setup
                     "Удалить Virtual Computer " + rec.Version + "?\n\nВаши программы в «" + rec.ResolveUserDir() + "» останутся.",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return 5;
+            string workspace = Path.Combine(rec.ResolveUserDir(), "Обучение");
+            if (LearnTrayControl.IsRunning(rec.LauncherExe))
+            {
+                bool sent = false;
+                var until = DateTime.UtcNow.AddSeconds(3);
+                while (DateTime.UtcNow < until && !sent)
+                {
+                    sent = LearnTrayControl.Send(workspace, "shutdown", 500);
+                    if (!sent) Thread.Sleep(100);
+                }
+                LearnTrayControl.WaitForExit(rec.LauncherExe, 8000);
+            }
             var log = new List<string>();
             bool removed = Uninstaller.Remove(rec, log.Add);
             Uninstaller.ScheduleSelfDelete(exe);

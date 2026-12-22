@@ -25,6 +25,7 @@ namespace VirtualComputer.Setup
     {
         public bool Quiet;
         public bool Passive;
+        public string Action = "install"; // install | repair | modify | uninstall
         public string Mode;              // null — выбрать в мастере (в тихом режиме — own)
         public string Python;
         public string Dir;
@@ -55,6 +56,11 @@ namespace VirtualComputer.Setup
                 {
                     case "/quiet": case "/q": case "/s": o.Quiet = true; break;
                     case "/passive": o.Passive = true; break;
+                    case "/action":
+                        string act = (value ?? "").ToLowerInvariant();
+                        if (act == "install" || act == "repair" || act == "modify" || act == "uninstall") o.Action = act;
+                        else o.Errors.Add("/action: нужно install, repair, modify или uninstall");
+                        break;
                     case "/mode":
                         if (value == "own" || value == "existing") o.Mode = value;
                         else o.Errors.Add("/mode: нужно own или existing");
@@ -87,6 +93,7 @@ namespace VirtualComputer.Setup
             var sb = new List<string>();
             if (quiet) sb.Add("/quiet");
             else if (passive) sb.Add("/passive");
+            if (!string.IsNullOrEmpty(Action) && Action != "install") sb.Add("/action=" + Action);
             if (Mode != null) sb.Add("/mode=" + Mode);
             if (!string.IsNullOrEmpty(Python)) sb.Add("/python=" + Python);
             if (!string.IsNullOrEmpty(Dir)) sb.Add("/dir=" + Dir);
@@ -102,9 +109,9 @@ namespace VirtualComputer.Setup
         }
 
         public const string Help =
-            "VirtualComputerSetup.exe [/quiet | /passive] [/mode=own|existing] [/python=путь]\n" +
-            "    [/dir=папка] [/user=папка] [/allusers] [/desktop=0|1] [/vscode=0|1]\n" +
-            "    [/mirror=адрес|папка] [/fallback=full] [/log=файл]\n\n" +
+            "VirtualComputerSetup.exe [/quiet | /passive] [/action=install|repair|modify|uninstall]\n" +
+            "    [/mode=own|existing] [/python=путь] [/dir=папка] [/user=папка]\n" +
+            "    [/allusers] [/desktop=0|1] [/vscode=0|1] [/mirror=адрес|папка] [/fallback=full] [/log=файл]\n\n" +
             "Коды возврата: 0 — готово, 1 — ошибка, 2 — неверные параметры, 3 — не удалось скачать,\n" +
             "4 — нет подходящего Python, 5 — отменено, 6 — нужны права администратора.";
     }

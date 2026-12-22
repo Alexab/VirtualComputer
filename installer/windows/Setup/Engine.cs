@@ -73,7 +73,9 @@ namespace VirtualComputer.Setup
             string dir = plan.ProgramDir;
             if (existing != null && !SameDirectory(dir, existing.ProgramDir))
                 throw new InvalidOperationException("Отказ от замены: прежняя установка находится в другой папке. Она останется без изменений.");
+            LongPathPolicy.EnsureSupportedForInstall(dir, LongPathPolicy.Probe());
             bool createdDir = false;
+            InstallSwitch switchJournal = null;
             var rec = new InstallRecord
             {
                 Version = BuildVersion.Text,
@@ -130,6 +132,8 @@ namespace VirtualComputer.Setup
                 // vcomputer всегда из комплекта
                 payload.Extract("vcomputer/" + payload.VcomputerWheel, Path.Combine(wheels, payload.VcomputerWheel));
 
+                EnsureVcRedist(setupTmp, cancel);
+
                 if (plan.OwnPython)
                 {
                     Step(5, "Переносимый Python " + payload.PythonVersion);
@@ -164,9 +168,16 @@ namespace VirtualComputer.Setup
                 if (check != 0) throw new InvalidOperationException("vcomputer не запускается после установки");
 
                 Step(80, "Файлы программы");
+                switchJournal = new InstallSwitch(dir);
+                switchJournal.TrackFile(rec.LauncherExe);
+                switchJournal.TrackFile(rec.UninstallExe);
+                switchJournal.TrackFile(Path.Combine(dir, "vcomputer.ico"));
+                switchJournal.TrackFile(Path.Combine(dir, InstallRecord.FileName));
                 WriteResource("launcher.exe", rec.LauncherExe);
                 WriteResource("launcher.exe", rec.UninstallExe);     // та же программа: без параметров удаляет
                 payload.ExtractTree("docs/", rec.DocsDir);
+                if (payload.Has("THIRD_PARTY_NOTICES.md"))
+                    payload.Extract("THIRD_PARTY_NOTICES.md", Path.Combine(dir, "THIRD_PARTY_NOTICES.md"));
                 payload.ExtractTree("examples/", Path.Combine(rec.ContentDir, "examples"));
                 payload.ExtractTree("lessons/", Path.Combine(rec.ContentDir, "lessons"));
                 WriteResource("app.ico", Path.Combine(dir, "vcomputer.ico"));
@@ -179,13 +190,15 @@ namespace VirtualComputer.Setup
                 UserData.Ensure(rec, log.Write);
 
                 Step(90, "Ярлыки");
-                CreateShortcuts(rec, plan);
+                CreateShortcuts(rec, plan, switchJournal);
                 if (plan.RegisterArp)
                 {
+                    switchJournal.TrackRegistry(rec);
                     RegisterArp(rec);
                     rec.RegisteredArp = true;
                 }
                 rec.Save();
+                switchJournal.Commit();
                 Step(100, "Готово");
                 return rec;
             }
@@ -194,11 +207,59 @@ namespace VirtualComputer.Setup
                 log.Write("Откат установки");
                 try
                 {
+                    if (switchJournal != null) switchJournal.Rollback();
+                }
+                catch (Exception eSwitch) { log.Write("Откат журнала переключения: " + eSwitch.Message); }
+                try
+                {
                     rec.ProgramDir = dir;
                     Uninstaller.Remove(rec, log.Write, createdDir);
                 }
                 catch (Exception e2) { log.Write("Откат не удался: " + e2.Message); }
                 throw;
+            }
+        }
+
+        void EnsureVcRedist(string setupTmp, CancellationToken cancel)
+        {
+            string vcVer;
+            if (Analysis.CheckVcRedist(out vcVer))
+            {
+                log.Write("VC++ x64 Runtime уже установлен (" + vcVer + ") — установка не требуется.");
+                return;
+            }
+            if (payload.VcRedist == null)
+            {
+                log.Write("Внимание: VC++ x64 Runtime не найден и не указан в манифесте.");
+                return;
+            }
+            Step(4, "Устанавливаю Microsoft Visual C++ Runtime (x64)");
+            string exePath = Path.Combine(setupTmp, payload.VcRedist.File);
+            if (payload.Has("vcredist/" + payload.VcRedist.File))
+            {
+                payload.Extract("vcredist/" + payload.VcRedist.File, exePath);
+                string got = Downloader.Sha256(exePath);
+                if (!string.IsNullOrEmpty(payload.VcRedist.Sha256) && got != payload.VcRedist.Sha256)
+                    throw new InvalidOperationException("Контрольная сумма vc_redist.x64.exe не совпала.");
+            }
+            else
+            {
+                exePath = source.Get(payload.VcRedist, setupTmp, null, cancel);
+            }
+            var psi = new ProcessStartInfo(exePath, "/install /quiet /norestart")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            using (var proc = Process.Start(psi))
+            {
+                if (proc == null) throw new InvalidOperationException("Не удалось запустить vc_redist.x64.exe.");
+                proc.WaitForExit();
+                // 0 — успех, 3010 — требуется перезагрузка, 1638 — уже установлена более новая версия
+                if (proc.ExitCode != 0 && proc.ExitCode != 3010 && proc.ExitCode != 1638)
+                    throw new InvalidOperationException("Установка VC++ Runtime завершилась с кодом " + proc.ExitCode + ".");
+                log.Write("VC++ x64 Runtime установлен (код " + proc.ExitCode + ").");
             }
         }
 
@@ -261,7 +322,7 @@ namespace VirtualComputer.Setup
 
         // --- ярлыки ------------------------------------------------------------
 
-        void CreateShortcuts(InstallRecord rec, InstallPlan plan)
+        void CreateShortcuts(InstallRecord rec, InstallPlan plan, InstallSwitch switchJournal)
         {
             string programs = plan.StartMenuOverride ?? Environment.GetFolderPath(
                 plan.AllUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
@@ -273,6 +334,7 @@ namespace VirtualComputer.Setup
             string user = plan.AllUsers || string.IsNullOrEmpty(plan.UserDir) ? "@user" : plan.UserDir;
             Action<string, string, string, string, string> lnk = (path, target, args, desc, ico) =>
             {
+                if (switchJournal != null) switchJournal.TrackFile(path);
                 Shortcut.Create(path, target, args, rec.ProgramDir, desc, ico);
                 rec.Shortcuts.Add(path);
                 log.Write("Ярлык: " + path);
@@ -290,39 +352,6 @@ namespace VirtualComputer.Setup
                 lnk(Path.Combine(desktop, "Virtual Computer.lnk"), launcher, "learn " + Proc.Quote(learnDir),
                     "Открыть учебный помощник Virtual Computer", icon);
             }
-        }
-
-        static string ExampleTitle(string py, string name)
-        {
-            // первая строка докстринга: «Змейка в текстовом режиме: ...» -> «Змейка в текстовом режиме»
-            try
-            {
-                string first = File.ReadLines(py).FirstOrDefault() ?? "";
-                first = first.Trim().Trim('"').Trim();
-                int cut = first.IndexOfAny(new[] { ':', '.', '—' });
-                if (cut > 0) first = first.Substring(0, cut).Trim();
-                if (first.Length > 0) return SafeName(first);
-            }
-            catch (Exception) { }
-            return name;
-        }
-
-        static string LessonTitle(string md, string id)
-        {
-            try
-            {
-                string first = File.ReadLines(md).FirstOrDefault() ?? "";
-                first = first.TrimStart('#').Trim();
-                if (first.Length > 0) return SafeName(first);
-            }
-            catch (Exception) { }
-            return id;
-        }
-
-        static string SafeName(string s)
-        {
-            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, ' ');
-            return s.Trim();
         }
 
         // --- «Программы и компоненты» -----------------------------------------

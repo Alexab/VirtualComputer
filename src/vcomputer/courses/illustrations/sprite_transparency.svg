@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 225" width="720" height="225" role="img" aria-label="Прозрачность символьного спрайта">
+<title>Прозрачность символьного спрайта</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="223" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Символьный спрайт 3×3: точка «.» остаётся прозрачной</text>
+<rect x="52" y="62" width="44" height="44" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4,3"/>
+<text x="74" y="89" text-anchor="middle" class="lbl mono">.</text>
+<rect x="96" y="62" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="118" y="89" text-anchor="middle" class="lbl mono">#</text>
+<rect x="140" y="62" width="44" height="44" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4,3"/>
+<text x="162" y="89" text-anchor="middle" class="lbl mono">.</text>
+<rect x="52" y="106" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="74" y="133" text-anchor="middle" class="lbl mono">#</text>
+<rect x="96" y="106" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="118" y="133" text-anchor="middle" class="lbl mono">#</text>
+<rect x="140" y="106" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="162" y="133" text-anchor="middle" class="lbl mono">#</text>
+<rect x="52" y="150" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="74" y="177" text-anchor="middle" class="lbl mono">#</text>
+<rect x="96" y="150" width="44" height="44" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4,3"/>
+<text x="118" y="177" text-anchor="middle" class="lbl mono">.</text>
+<rect x="140" y="150" width="44" height="44" fill="#dcfce7" stroke="#157347" stroke-dasharray=""/>
+<text x="162" y="177" text-anchor="middle" class="lbl mono">#</text>
+<line x1="204" y1="128" x2="266" y2="128" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="235.0" y="121.0" text-anchor="middle" class="sm muted">смещение (x, y)</text>
+<rect x="272" y="66" width="412" height="54" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="478.0" y="89.0" text-anchor="middle" class="lbl" style="fill:#1e293b">«#» → записать цвет пикселя в (x + dx, y + dy)</text>
+<text x="478.0" y="107.0" text-anchor="middle" class="sub">байт видеопамяти обновляется</text>
+<rect x="272" y="134" width="412" height="54" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="478.0" y="157.0" text-anchor="middle" class="lbl" style="fill:#1e293b">«.» → пропустить точку (ничего не писать)</text>
+<text x="478.0" y="175.0" text-anchor="middle" class="sub">прежний фон под спрайтом сохраняется</text>
+</svg>

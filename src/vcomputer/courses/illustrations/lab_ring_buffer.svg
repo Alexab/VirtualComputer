@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 210" width="720" height="210" role="img" aria-label="Кольцевой буфер фиксированной вместимости">
+<title>Кольцевой буфер фиксированной вместимости</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="208" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Кольцевой буфер: индекс записи = (head + size) % capacity</text>
+<rect x="44" y="74" width="168" height="66" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="128.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[0] 12</text>
+<text x="128.0" y="121.0" text-anchor="middle" class="sub">записано по кругу</text>
+<rect x="234" y="74" width="168" height="66" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="318.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[1] 9 (head)</text>
+<text x="318.0" y="121.0" text-anchor="middle" class="sub">следующий pop()</text>
+<rect x="424" y="74" width="168" height="66" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="508.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[2] пусто</text>
+<text x="508.0" y="121.0" text-anchor="middle" class="sub">свободно</text>
+<text x="44" y="180" class="sm">После pop() элемента из ячейки [0] она снова становится доступной — сдвигать весь массив не нужно.</text>
+</svg>

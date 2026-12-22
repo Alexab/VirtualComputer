@@ -28,6 +28,7 @@ from pathlib import Path
 import fetch
 import make_docs
 import make_icon
+import make_notices
 import make_payload
 import version as version_mod
 from common import CACHE, DIST, INSTALLER, ROOT, WORK, artifacts, fail, load_manifest, say, sha256
@@ -144,7 +145,8 @@ def main(argv=None):
         fetch.main()
     docs = WORK / "docs"
     shutil.rmtree(docs, ignore_errors=True)
-    make_docs.main([str(docs)])
+    make_docs.main([str(docs), "--pdf"])
+    make_notices.build_notices(docs, wheel_dirs=(CACHE, wheel.parent))
     icon = WORK / "app.ico"
     make_icon.main([str(icon)])
 

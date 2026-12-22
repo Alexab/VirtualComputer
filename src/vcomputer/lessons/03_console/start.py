@@ -6,10 +6,10 @@ import vcomputer as vc
 
 secret = random.randint(1, 100)
 vc.set_text_color(vc.YELLOW)
-vc.write("Я загадал число от 1 до 100.\n")
+vc.write("Загадано число от 1 до 100.\n")
 vc.set_text_color(vc.WHITE)
 while True:
-    text = vc.read_line("Твой вариант: ")
+    text = vc.read_line("Ваш вариант: ")
     if not text.isdigit():
         vc.write("Нужно число!\n")
         continue
@@ -20,5 +20,5 @@ while True:
         vc.write("Меньше\n")
     else:
         vc.set_text_color(vc.GREEN)
-        vc.write("Угадал! ★\n")
+        vc.write("Угадано! ★\n")
         break

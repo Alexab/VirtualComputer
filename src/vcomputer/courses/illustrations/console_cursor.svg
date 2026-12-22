@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" width="720" height="230" role="img" aria-label="Работа текстовой консоли: курсор, перенос и read_line">
+<title>Работа текстовой консоли: курсор, перенос и read_line</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
+<rect x="1" y="1" width="718" height="228" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
+<text x="24" y="34" class="title">Консоль автоматически ведёт курсор и прокрутку экрана</text>
+<rect x="28" y="54" width="320" height="148" rx="8" fill="#0f172a" stroke="#1768b2" stroke-width="2"/>
+<text x="44" y="84" class="mono" style="fill:#94a3b8;font-size:13px">Я загадал число от 1 до 100.</text>
+<text x="44" y="110" class="mono" style="fill:#e2e8f0;font-size:13px">Ваш вариант: 50_</text>
+<text x="44" y="136" class="mono" style="fill:#4ade80;font-size:13px">Попыток: 1</text>
+<text x="44" y="176" class="mono" style="fill:#64748b;font-size:11px">TXT_CUR_X = 10, TXT_CUR_Y = 3</text>
+<rect x="380" y="56" width="310" height="44" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
+<text x="535.0" y="74.0" text-anchor="middle" class="lbl" style="fill:#1e293b">vc.write() / vc.write_at()</text>
+<text x="535.0" y="92.0" text-anchor="middle" class="sub">пишут клетки и двигают курсор</text>
+<rect x="380" y="110" width="310" height="44" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="535.0" y="128.0" text-anchor="middle" class="lbl" style="fill:#1e293b">vc.read_line()</text>
+<text x="535.0" y="146.0" text-anchor="middle" class="sub">читает очередь символов до Enter</text>
+<rect x="380" y="164" width="310" height="44" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="535.0" y="182.0" text-anchor="middle" class="lbl" style="fill:#1e293b">print() != vc.write()</text>
+<text x="535.0" y="200.0" text-anchor="middle" class="sub">print идёт в панель вывода, а не на экран</text>
+</svg>
