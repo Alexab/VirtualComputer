@@ -21,9 +21,9 @@ def previous_workspace(tmp_path, prepared):
     root = shutil.copytree(prepared, tmp_path / "Работы ученика")
     manifest = root / "before.json"
     state = json.loads(manifest.read_text(encoding="utf-8"))
-    state["version"] = "0.1.2"
-    # В 0.1.x сохранялся только отпечаток main.py. Условия в 0.1.2
-    # уже были версии 2, а в 0.1.1 ещё версии 1.
+    state["version"] = "0.1.2.dev1"
+    # В ранней сборке 0.1.2 сохранялся только отпечаток main.py.
+    # Условия уже были версии 2, а в 0.1.1 ещё версии 1.
     workspace = LearningWorkspace(root)
     progress = workspace.load_progress()
     progress["verified_files"] = state["verified_files"]

@@ -82,7 +82,7 @@ def test_asm_cli_portfolio_roundtrip_mixed_sources_and_protected_entry(tmp_path,
     assert manifest["schema_version"] == 2
     assert manifest["entry"] == entry and manifest["language"] == "asm"
     assert manifest["isa_version"] == 1 and manifest["device_profile"] == 2
-    assert manifest["minimum_vcomputer"] == "0.1.4"
+    assert manifest["minimum_vcomputer"] == "0.1.2"
     assert manifest["required_devices"] == []
     assert set(manifest["files"]) == required | {"main.py", "assets/map.bin"}
     assert manifest["files"]["assets/map.bin"] == {"size": 3, "sha256": hashlib.sha256(b"map").hexdigest()}
@@ -99,7 +99,7 @@ def test_asm_cli_portfolio_roundtrip_mixed_sources_and_protected_entry(tmp_path,
     assert not store.assessments()[0]["changed"]
     changed = store.export(ident)[1]
     assert _manifest(changed)["entry"] == entry
-    assert _manifest(changed)["minimum_vcomputer"] == "0.1.4"
+    assert _manifest(changed)["minimum_vcomputer"] == "0.1.2"
     store.entry_path(ident).write_bytes(b"HALT\nHALT\n")
     assert store.assessments()[0]["changed"]
     target.write_bytes(changed)
@@ -118,10 +118,10 @@ def test_legacy_projects_import_and_reexport_without_forcing_format_2(tmp_path, 
     archive = _edit(_pack(folder), changes={"minimum_vcomputer": f"0.2.0.dev{version}"})
     store = ProjectPortfolio(tmp_path, tmp_path / ".vcomputer")
     imported = store.import_archive(archive)
-    assert imported["minimum_vcomputer"] == "0.1.3"
+    assert imported["minimum_vcomputer"] == "0.1.2"
     assert imported["entry"] == "main.py" and imported["language"] == "python"
     renewed = _manifest(store.export(imported["id"])[1])
-    assert renewed["schema_version"] == 1 and renewed["minimum_vcomputer"] == "0.1.3"
+    assert renewed["schema_version"] == 1 and renewed["minimum_vcomputer"] == "0.1.2"
 
 
 def test_python_can_be_the_primary_language_in_a_mixed_project(tmp_path):
@@ -131,20 +131,20 @@ def test_python_can_be_the_primary_language_in_a_mixed_project(tmp_path):
     package = _pack(src)
     manifest = _manifest(package)
     assert manifest["schema_version"] == 2 and manifest["language"] == "python"
-    assert manifest["minimum_vcomputer"] == "0.1.4"
+    assert manifest["minimum_vcomputer"] == "0.1.2"
     assert "isa_version" not in manifest
     assert "example.asm" in unpack_folder(package, tmp_path / "import")["files"]
 
 
 @pytest.mark.parametrize("entry,isa,devices,minimum", [
-    ("demo.asm", 2, None, "0.1.6"), ("main.asm", 3, None, "0.1.7"),
-    ("main.py", None, ["led", "button", "led"], "0.1.6"),
-    ("main.asm", 1, ["door", "switch", "traffic"], "0.1.6"),
-    ("main.asm", 3, ["knob", "uart", "i2c", "spi"], "0.1.8"),
+    ("demo.asm", 2, None, "0.1.2"), ("main.asm", 3, None, "0.1.2"),
+    ("main.py", None, ["led", "button", "led"], "0.1.2"),
+    ("main.asm", 1, ["door", "switch", "traffic"], "0.1.2"),
+    ("main.asm", 3, ["knob", "uart", "i2c", "spi"], "0.1.2"),
 ])
 def test_profile_and_isa_are_checked_before_writing_and_before_launch(tmp_path, monkeypatch,
                                                                      entry, isa, devices, minimum):
-    monkeypatch.setattr(exchange, "__version__", "0.1.8")
+    monkeypatch.setattr(exchange, "__version__", "0.1.2")
     folder = _project(tmp_path / "Схема", entry, isa, devices)
     preview = preview_folder(folder)
     assert preview["minimum_vcomputer"] == minimum
@@ -163,13 +163,31 @@ def test_profile_and_isa_are_checked_before_writing_and_before_launch(tmp_path, 
         path = store.folder(item["id"]) / "circuit.json"
         path.write_bytes(path.read_bytes() + b"\n")
         assert store.assessments()[0]["changed"]
-    monkeypatch.setattr(exchange, "__version__", "0.1.4")
+    monkeypatch.setattr(exchange, "__version__", "0.1.1")
     with pytest.raises(ProjectError, match=minimum):
         unpack_folder(package, tmp_path / "Новая папка")
     assert not (tmp_path / "Новая папка").exists()
     assert minimum in store.list()[0]["compatibility_error"]
     with pytest.raises(ProjectError, match=minimum):
         store.entry_path(item["id"])
+
+
+
+@pytest.mark.parametrize("entry,version", [("main.py", "0.1.3"), ("main.asm", "0.1.4"), ("main.asm", "0.1.14")])
+def test_internal_preview_versions_require_explicit_migration(tmp_path, monkeypatch, entry, version):
+    monkeypatch.setattr(exchange, "__version__", "0.1.2")
+    monkeypatch.delenv("VCOMPUTER_PREVIEW_PROJECTS", raising=False)
+    folder = _project(tmp_path / "Пример", entry)
+    package = _edit(_pack(folder), changes={"minimum_vcomputer": version})
+    store = ProjectPortfolio(tmp_path, tmp_path / ".vcomputer")
+    with pytest.raises(ProjectError, match=version):
+        store.import_archive(package)
+    monkeypatch.setenv("VCOMPUTER_PREVIEW_PROJECTS", "1")
+    imported = store.import_archive(package)
+    assert imported["minimum_vcomputer"] == "0.1.2"
+    assert _manifest(store.export(imported["id"])[1])["minimum_vcomputer"] == "0.1.2"
+    with pytest.raises(ProjectError, match="0.1.15"):
+        store.import_archive(_edit(package, changes={"minimum_vcomputer": "0.1.15"}))
 
 
 @pytest.mark.parametrize("changes", [

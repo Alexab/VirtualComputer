@@ -25,7 +25,9 @@ from .lab import DEVICES, LabError, validate_circuit
 FORMAT = "virtual-computer-project"
 SCHEMA_VERSION = 1
 EXTENDED_SCHEMA_VERSION = 2
-_ISA_RELEASES = {1: "0.1.4", 2: "0.1.6", 3: "0.1.7"}
+# Один публичный выпуск объединяет все три набора команд и профиль стенда.
+_FORMAT_2_MINIMUM = "0.1.2"
+_ISA_RELEASES = dict.fromkeys((1, 2, 3), _FORMAT_2_MINIMUM)
 MAX_PACKAGE_BYTES = 15 * 1024 * 1024
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -190,7 +192,7 @@ def _runtime(read, minimum, *, allow_preview=False):
     elif "isa" in run:
         raise ProjectError("Версия [run].isa задаётся только для точки входа .asm.")
     if entry.as_posix() != "main.py":
-        requirements.append("0.1.4")
+        requirements.append(_FORMAT_2_MINIMUM)
     if "lab" in config:
         lab = config["lab"]
         if not isinstance(lab, dict) or type(lab.get("profile")) is not int or lab["profile"] != 3:
@@ -199,7 +201,7 @@ def _runtime(read, minimum, *, allow_preview=False):
             raise ProjectError("В [lab].circuit укажите файл circuit.json в корне проекта.")
         types, missing = _devices(read("circuit.json"))
         result.update(circuit="circuit.json", device_profile=3, required_devices=types)
-        requirements.append("0.1.8" if {"knob", "uart", "spi", "i2c"}.intersection(types) else "0.1.6")
+        requirements.append(_FORMAT_2_MINIMUM)
     required = max(requirements or [__version__], key=_version_tuple)
     if missing:
         message = (f"Тип устройства или его версия недоступны — {', '.join(missing)}. "
@@ -736,7 +738,9 @@ def _collect(folder, metadata):
             raise ProjectError("preview.png должен быть изображением PNG не больше 1 МиБ и 4 мегапикселей.")
         file_data[relative.as_posix()] = data
     if _schema(metadata, file_data) == EXTENDED_SCHEMA_VERSION:
-        metadata["minimum_vcomputer"] = _compatible_version(max(metadata["minimum_vcomputer"], "0.1.4", key=_version_tuple))
+        metadata["minimum_vcomputer"] = _compatible_version(
+            max(metadata["minimum_vcomputer"], _FORMAT_2_MINIMUM, key=_version_tuple)
+        )
     file_data["project.json"] = (json.dumps(metadata, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if total + len(file_data["project.json"]) > MAX_UNPACKED_BYTES:
         raise ProjectError("Суммарный размер файлов проекта превышает 20 МиБ.")
@@ -821,6 +825,7 @@ def _decode_package(package, *, allow_preview=False):
             required = _compatible_version(required)
         else:
             _version_tuple(required)
+            required = _preview_minimum(required)
         metadata = _safe_metadata(manifest.get("title"), manifest.get("description"), manifest.get("skills"))
         entry = _relative_file_name(manifest.get("entry", "main.py")).as_posix()
         if schema == SCHEMA_VERSION and entry != "main.py":
@@ -867,12 +872,12 @@ def _decode_package(package, *, allow_preview=False):
         if schema == EXTENDED_SCHEMA_VERSION:
             if "circuit.json" in members and "circuit" not in runtime:
                 raise ProjectError("Схема circuit.json не указана в настройках проекта.")
-            if _version_tuple(required) < _version_tuple("0.1.4"):
-                raise ProjectError("Для формата 2 нужен Virtual Computer 0.1.4 или новее.")
+            if _version_tuple(required) < _version_tuple(_FORMAT_2_MINIMUM):
+                raise ProjectError(f"Для формата 2 нужен Virtual Computer {_FORMAT_2_MINIMUM} или новее.")
             for key in ("entry", "language", "isa_version", "device_profile", "circuit",
                         "required_devices", "minimum_vcomputer"):
                 expected = runtime.get(key)
-                actual = manifest.get(key)
+                actual = required if key == "minimum_vcomputer" else manifest.get(key)
                 if type(actual) is not type(expected) or actual != expected:
                     raise ProjectError(f"Поле {key} в описании не соответствует настройкам проекта.")
         metadata.update(runtime)
@@ -931,11 +936,20 @@ def _version_tuple(version):
     return int(major), int(minor), int(patch), dev is None, int(dev or 0)
 
 
+def _preview_minimum(version):
+    # 0.1.3–0.1.14 были номерами внутренних сборок. Будущие выпуски могут
+    # получить те же номера, поэтому преобразование требует явного выбора.
+    if isinstance(version, str) and __version__.startswith("0.1."):
+        if re.fullmatch(r"0\.2\.0\.dev[1-5]", version):
+            return _FORMAT_2_MINIMUM
+        if (os.environ.get("VCOMPUTER_PREVIEW_PROJECTS") == "1"
+                and re.fullmatch(r"0\.1\.(?:[3-9]|1[0-4])", version)):
+            return _FORMAT_2_MINIMUM
+    return version
+
+
 def _compatible_version(version):
-    # Эти локальные прототипы предшествовали 0.1.3. Сохраняем импорт их проектов.
-    if (__version__.startswith("0.1.") and _version_tuple(__version__) >= _version_tuple("0.1.3")
-            and isinstance(version, str) and re.fullmatch(r"0\.2\.0\.dev[1-5]", version)):
-        return "0.1.3"
+    version = _preview_minimum(version)
     if _version_tuple(version) > _version_tuple(__version__):
         raise ProjectError(f"Этот проект требует Virtual Computer {version} или новее.")
     return version

@@ -16,7 +16,7 @@ def _act(workshop, view, action, **kwargs):
 
 def test_preview_numbers_refer_only_to_the_five_local_prototypes():
     for version in range(1, 6):
-        assert _compatible_version(f"0.2.0.dev{version}") == "0.1.3"
+        assert _compatible_version(f"0.2.0.dev{version}") == "0.1.2"
     for version in ("0.2.0.dev6", "0.2.0", "0.3.0"):
         with pytest.raises(ProjectError):
             _compatible_version(version)

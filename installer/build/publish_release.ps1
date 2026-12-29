@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Tag,
 
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$ReplaceExisting
 )
 
 $ErrorActionPreference = "Stop"
@@ -151,6 +152,10 @@ $releaseTitle = "Virtual Computer $Tag"
 $null = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$Tag" 2>$null
 $releaseExists = $LASTEXITCODE -eq 0
 if ($releaseExists) {
+    if (-not $ReplaceExisting) {
+        Write-Output "Release $Tag already exists. Preserving its published assets and notes."
+        exit 0
+    }
     & gh release edit $Tag --title $releaseTitle --notes-file $temporaryNotes
     if ($LASTEXITCODE -ne 0) {
         throw "Could not update release metadata for $Tag."

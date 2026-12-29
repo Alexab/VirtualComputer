@@ -5,7 +5,7 @@
 # lite — скачивает их при установке.
 
 [release]
-# {version} заменяется версией сборки (git describe, см. build/version.py)
+# {version} заменяется версией из src/vcomputer/_version.py, см. build/version.py
 mirror_base = "https://github.com/Alexab/VirtualComputer/releases/download/{version}/"
 page = "https://github.com/Alexab/VirtualComputer/releases"
 full_installer = "VirtualComputerSetup-{version}-x64.exe"

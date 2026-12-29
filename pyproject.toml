@@ -24,6 +24,12 @@ dependencies = [
   "tomli>=2.0; python_version < '3.11'",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Alexab/VirtualComputer"
+Documentation = "https://github.com/Alexab/VirtualComputer/blob/master/docs/first-run.md"
+Releases = "https://github.com/Alexab/VirtualComputer/releases"
+Issues = "https://github.com/Alexab/VirtualComputer/issues"
+
 [project.optional-dependencies]
 # The wheel contents test runs pip wheel --no-build-isolation.
 dev = ["pytest>=7", "hatchling>=1.27"]
