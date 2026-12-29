@@ -1,4 +1,17 @@
 import { $ } from "./dom.js";
+import { state } from "./api.js";
+import { bridgeTask } from "./pathway.js";
+
+export function showCourseError(error) {
+  if (state.offline) return;
+  // Never leave an old editor attached to a partially loaded lesson.
+  $("learning-app").hidden = true;
+  $("startup-message").textContent = "Не удалось открыть курс";
+  $("startup-detail").textContent = error.message || "Попробуйте открыть страницу ещё раз.";
+  $("startup-course").hidden = !state.units.length;
+  $("startup-status").hidden = false;
+  $("startup-retry").focus();
+}
 
 const ERROR_PATTERNS = [
   {
@@ -73,8 +86,8 @@ export function formatDiagnosticsItems(items) {
     lines.push(
       `  • ${[
         item.location,
-        item.expected && `ожидалось ${item.expected}`,
-        item.actual && `получено ${item.actual}`,
+        item.expected != null && item.expected !== "" && `ожидалось ${item.expected}`,
+        item.actual != null && item.actual !== "" && `получено ${item.actual}`,
         item.message,
       ].filter(Boolean).join(" — ")}`
     );
@@ -87,6 +100,37 @@ export function showFeedback(message, kind = "") {
   if (!box) return;
   box.textContent = message || "";
   box.className = `feedback ${kind}`;
+}
+
+export function showCheckProgress() {
+  const button = $("check");
+  const label = button.textContent;
+  const start = performance.now();
+  button.textContent = "Проверяем…";
+  $("output").classList.remove("visible");
+  $("diagnostics-more").hidden = true;
+  $("diagnostics-more").open = false;
+  $("next-lesson-banner").hidden = true;
+  renderErrorTip("");
+  showFeedback("Проверяем сохранённый файл…");
+  // Счётчик показывает время ожидания. Только проверяющий процесс знает,
+  // успела ли программа завершиться в пределах отведённого времени.
+  let step = 0;
+  const timer = window.setInterval(() => {
+    const seconds = Math.floor((performance.now() - start) / 1000);
+    button.textContent = `Проверяем… ${seconds} с`;
+    if (seconds >= 15 && step < 2) {
+      showFeedback("Ждём ответ помощника. При высокой нагрузке проверка может занять больше времени.");
+      step = 2;
+    } else if (seconds >= 4 && step < 1) {
+      showFeedback("Проверка идёт на копии программы. Отдельное окно не откроется. Результат появится здесь.");
+      step = 1;
+    }
+  }, 1000);
+  return () => {
+    window.clearInterval(timer);
+    button.textContent = label;
+  };
 }
 
 export function showError(message, isOffline = false) {
@@ -122,7 +166,7 @@ export function renderDiagnostics(result) {
   const visible = result.diagnostics.slice(0, 8);
   const extra = result.diagnostics.slice(8);
   code.textContent = `Найдено расхождений: ${total}.\n\n${formatDiagnosticsItems(visible)}`;
-  $("diagnostics-more").hidden = !extra.length;
+  $("diagnostics-more").hidden = !extra.length && total <= result.diagnostics.length;
   $("diagnostics-more").open = false;
   $("diagnostics-extra").textContent = formatDiagnosticsItems(extra) +
     (total > result.diagnostics.length
@@ -149,17 +193,45 @@ export function renderNextLessonBanner(units, activeId, result, onOpenUnit) {
   const strong = document.createElement("strong");
   const note = document.createElement("span");
 
-  if (activeUnit && activeUnit.completed && !activeUnit.mastered && activeUnit.check_level === "transfer") {
-    strong.textContent = "Базовое задание пройдено!";
-    note.textContent = "Теперь Вы можете закрепить навык в новой задаче выше или перейти к следующему уроку.";
+  if (activeUnit?.category === "project") {
+    strong.textContent = "Запуск и записка проверены";
+    note.textContent = "Теперь покажите управление и новое правило. Отметьте результат в самооценке под кодом.";
+  } else if (activeUnit && result.task_id && result.task_id !== activeUnit.task) {
+    const lab = activeUnit.category === "lab";
+    strong.textContent = lab ? "Выполнено по образцу" : "Практика выполнена!";
+    note.textContent = lab
+      ? "Это зачёт практики. Проверьте функцию на новых данных в следующей задаче и объясните результат."
+      : "Выше открылась новая задача. Предскажите результат до следующего запуска.";
+    const nextTask = document.createElement("button");
+    nextTask.type = "button";
+    nextTask.className = "button quiet";
+    nextTask.textContent = "Прочитать новое задание";
+    nextTask.addEventListener("click", () => $("check-prompt").scrollIntoView({ block: "center" }));
+    banner.append(nextTask);
   } else {
-    strong.textContent = "Навык подтверждён!";
+    strong.textContent = "Новая задача решена!";
     note.textContent = nextUnit
       ? `Отличный результат. Следующий шаг маршрута — «${nextUnit.title}».`
       : "Вы завершили последний блок маршрута!";
   }
   text.append(strong, note);
-  banner.append(text);
+  banner.prepend(text);
+
+  const task = bridgeTask(activeId);
+  if (task && state.progress?.pathway?.cpu[task]) {
+    const bridge = document.createElement("a");
+    bridge.className = "button";
+    bridge.href = "#/cpu/" + task + "/practice";
+    bridge.textContent = "На процессоре · " + state.progress.pathway.cpu[task];
+    banner.append(bridge);
+  }
+  if (activeId === "lesson_11_keyboard") {
+    const board = document.createElement("a");
+    board.className = "button";
+    board.href = "#/lab/lamp/practice/python";
+    board.textContent = "От клавиши к лампе";
+    banner.append(board);
+  }
 
   if (nextUnit) {
     const btn = document.createElement("button");

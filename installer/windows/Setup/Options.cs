@@ -66,7 +66,10 @@ namespace VirtualComputer.Setup
                         else o.Errors.Add("/mode: нужно own или existing");
                         break;
                     case "/python": o.Python = value; break;
-                    case "/dir": o.Dir = value; break;
+                    case "/dir":
+                        if (string.IsNullOrWhiteSpace(value)) o.Errors.Add("/dir: укажите папку программы");
+                        else o.Dir = value;
+                        break;
                     case "/user": o.UserDir = value; break;
                     case "/allusers": o.AllUsers = true; break;
                     case "/desktop": o.Desktop = value != "0"; break;

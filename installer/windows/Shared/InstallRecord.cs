@@ -108,6 +108,14 @@ namespace VirtualComputer.Setup
             return DefaultUserDir();
         }
 
+        public void EnsureSeparateUserDir()
+        {
+            string program = Path.GetFullPath(ProgramDir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            string user = Path.GetFullPath(ResolveUserDir()).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            if (user.StartsWith(program, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Папка работ должна находиться вне папки программы. Сохраните работы отдельно: " + user);
+        }
+
         public static string DefaultUserDir()
         {
             return System.IO.Path.Combine(

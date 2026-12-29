@@ -29,5 +29,5 @@
 <rect x="586" y="76" width="68" height="58" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
 <text x="620" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">0</text>
 <text x="40" y="168" class="sm mono">64 + 32 + 16 + 8 + 4 = 124 = 0x7C → зажжены 5 центральных пикселей строки</text>
-<text x="40" y="194" class="sub">Адрес глифа: FONT8 + code * 8, где для ASCII code == ord(ch), а для кириллицы code = vc.to_code(ch).</text>
+<text x="40" y="194" class="sub">FONT8 + code * 8. Для печатных ASCII code = ord(ch), для кириллицы code = vc.to_code(ch).</text>
 </svg>

@@ -1,6 +1,7 @@
 """Настройки компьютера: vcomputer.toml, значения по умолчанию, переменные VCOMPUTER_*."""
 
 import os
+import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -38,6 +39,8 @@ class Config:
     sound: bool = True
     volume: int = 200
     run_main: str = "main.py"
+    isa: int = 1
+    circuit: dict | None = None
     path: Path = None              # где найден vcomputer.toml (None — не найден)
     root: Path = field(default_factory=Path.cwd)   # папка компьютера
     exit_on_end: bool = False
@@ -134,6 +137,9 @@ def load(path=None):
         cfg.root = path.parent
         _apply_toml(cfg, data)
     _apply_env(cfg)
+    if cfg.circuit is not None:
+        # Программа и устройства лаборатории используют единые границы такта.
+        cfg.threaded = False
     err = check_size(cfg.width, cfg.height)
     if err:
         raise ConfigError(err)
@@ -178,6 +184,22 @@ def _apply_toml(cfg, data):
             raise ConfigError("sound.volume: допустимо от 0 до 255")
     run = data.get("run", {})
     cfg.run_main = str(run.get("main", cfg.run_main))
+    cfg.isa = run.get("isa", 1)
+    if "lab" in data:
+        lab = data["lab"]
+        if not isinstance(lab, dict) or lab.get("profile") != 3 or lab.get("circuit") != "circuit.json":
+            raise ConfigError("Для лаборатории укажите profile = 3 и circuit = \"circuit.json\" в [lab].")
+        path = cfg.root / "circuit.json"
+        try:
+            if path.resolve().parent != cfg.root or path.stat().st_size > 256 * 1024:
+                raise ConfigError("Схема должна находиться в папке проекта и занимать до 256 КиБ.")
+            cfg.circuit = json.loads(path.read_text(encoding="utf-8-sig"))
+            from .lab import validate_circuit
+            validate_circuit(cfg.circuit)
+        except (OSError, ValueError, RecursionError) as exc:
+            raise ConfigError(f"Проверьте circuit.json. {exc}") from None
+    if type(cfg.isa) is not int or cfg.isa < 1:
+        raise ConfigError("Версия набора команд [run].isa должна быть положительным целым числом.")
 
 
 def _apply_env(cfg):

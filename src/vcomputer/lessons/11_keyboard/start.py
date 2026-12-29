@@ -2,7 +2,8 @@
 
 import vcomputer as vc
 
-vc.write("Нажми стрелку или пробел.\n")
+vc.write("Нажмите стрелку влево.\n")
+# Добавьте реакцию на нажатие пробела внутри цикла.
 while vc.running():
     event = vc.read_key()
     if event:

@@ -92,9 +92,9 @@ namespace VirtualComputer.Setup
             error = null;
             var plan = new InstallPlan
             {
-                AllUsers = Options.AllUsers,
+                AllUsers = Options.AllUsers || (Report.Existing != null && Report.Existing.AllUsers),
                 ProgramDir = Options.Dir ?? (Report.Existing != null ? Report.ExistingDir : InstallPlan.DefaultProgramDir(Options.AllUsers)),
-                UserDir = Options.AllUsers ? null : Options.UserDir,
+                UserDir = Options.UserDir ?? Report.Existing?.UserDir,
                 Desktop = Options.Desktop,
                 ArpKeyName = Options.ArpKeyName,
                 VsCode = Options.VsCode ? Report.VsCode : null,
@@ -102,6 +102,7 @@ namespace VirtualComputer.Setup
                 RegisterArp = !Options.NoArp,
                 Quiet = Options.Quiet,
             };
+            if (plan.AllUsers) plan.UserDir = null;
             if (Options.Mode == "existing")
             {
                 plan.OwnPython = false;
@@ -129,6 +130,9 @@ namespace VirtualComputer.Setup
         public InstallRecord Install(InstallPlan plan, Action<int, string> progress, CancellationToken cancel)
         {
             InstallSwitch.Recover(plan.ProgramDir);
+            // После восстановления install.json может снова указывать на прежнюю версию.
+            Report.Existing = Analysis.LoadExisting(plan.ProgramDir);
+            Report.ExistingDir = Report.Existing?.ProgramDir;
             var engine = new Engine(Payload, new ArtifactSource(Payload, Options.Mirror, Log.Write), Log);
             if (progress != null) engine.Progress += progress;
             Installed = engine.Run(plan, ExistingForPlan(plan), cancel);

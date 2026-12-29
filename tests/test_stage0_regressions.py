@@ -8,19 +8,19 @@ from vcomputer.checking import check_task
 from vcomputer.learning import LearningWorkspace
 
 
-def test_python_03_accepts_any_distinct_third_branch_and_rejects_starter(tmp_path):
+def test_python_03_accepts_requested_third_branch_and_rejects_starter(tmp_path):
     ws = LearningWorkspace(tmp_path / "learn")
     folder, _ = ws.create_project("python_03_conditions", "adult")
     script = folder / "main.py"
     # Неизменённый стартер («может быть» совпадает с else) должен отклоняться.
     rejected = check_task("python_03_branch", script, folder, timeout=10)
     assert not rejected["passed"], rejected
-    # Любая собственная отличная фраза для «может быть» должна приниматься.
+    # Вариант ветвления может отличаться. Реплики названы в задании.
     script.write_text(
         'answer = input("?")\n'
         'if answer == "да":\n    print("Продолжаем")\n'
         'elif answer == "может быть":\n    print("Подумаем ещё немного")\n'
-        'else:\n    print("Попробуй ещё раз")\n',
+        'else:\n    print("Попробуйте ещё раз")\n',
         encoding="utf-8",
     )
     accepted = check_task("python_03_branch", script, folder, timeout=10)
@@ -51,7 +51,9 @@ def test_checking_respects_active_video_page_and_16px_font_height(tmp_path):
         "import vcomputer as vc\n"
         "vc.set_mode(vc.MODE_GFX)\n"
         "vc.flip()\n"
-        "vc.gfx.pixel(10, 10, vc.GREEN)\n"
+        "vc.gfx.pixel(10, 12, vc.GREEN)\n"
+        "vc.gfx.pixel(160, 120, vc.RED)\n"
+        "vc.gfx.hline(0, 100, 320, vc.YELLOW)\n"
         "vc.flip()\n",
         encoding="utf-8",
     )

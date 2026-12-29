@@ -17,7 +17,7 @@ def test_learn_ui_js_modules():
     if node is None:
         pytest.skip("Node.js не установлен в окружении.")
     result = subprocess.run(
-        [node, "--test", str(ROOT / "tests" / "js" / "learn_ui.test.mjs")],
+        [node, "--test", *map(str, sorted((ROOT / "tests" / "js").glob("*.test.mjs")))],
         cwd=ROOT,
         capture_output=True,
         text=True,

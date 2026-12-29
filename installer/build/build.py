@@ -91,7 +91,7 @@ def msbuild(msb, project, **props):
 def build_wheel():
     out = WORK / "wheel"
     shutil.rmtree(out, ignore_errors=True)
-    run([sys.executable, "-m", "pip", "wheel", str(ROOT), "--no-deps", "--no-build-isolation",
+    run([sys.executable, "-m", "pip", "wheel", str(ROOT), "--no-index", "--no-deps", "--no-build-isolation",
          "-q", "-w", str(out)])
     wheels = list(out.glob("vcomputer-*.whl"))
     if len(wheels) != 1:
@@ -129,7 +129,7 @@ def make_mirror(version, manifest, out_dir):
 def main(argv=None):
     p = argparse.ArgumentParser(description="Сборка установщиков Virtual Computer")
     p.add_argument("--msbuild")
-    p.add_argument("--skip-fetch", action="store_true", help="не проверять сеть, если всё уже в кэше")
+    p.add_argument("--skip-fetch", action="store_true", help="проверить артефакты только в кэше, без сети")
     args = p.parse_args(argv)
 
     version = version_mod.version_string()
@@ -141,8 +141,7 @@ def main(argv=None):
 
     wheel = build_wheel()
     say(f"Колесо: {wheel.name}")
-    if not args.skip_fetch:
-        fetch.main()
+    fetch.main(offline=args.skip_fetch)
     docs = WORK / "docs"
     shutil.rmtree(docs, ignore_errors=True)
     make_docs.main([str(docs), "--pdf"])

@@ -53,6 +53,12 @@ def git_describe(root=ROOT):
 
 def version_string(root=ROOT):
     v = git_describe(root)
+    # Ветка может готовить следующий выпуск до появления тега.
+    # Установщик и wheel всегда используют один номер из _version.py.
+    if Path(root, "src", "vcomputer", "_version.py").is_file():
+        pkg = package_version(root)
+        if pkg and re.fullmatch(r"\d+\.\d+\.\d+(?:\.dev\d+)?", pkg):
+            return pkg + ("-dirty" if v and v.endswith("-dirty") else "")
     if v:
         return v
     f = Path(root, "VERSION")
@@ -65,6 +71,9 @@ def version_string(root=ROOT):
 
 def numeric(version):
     """'0.1.0-3-gabc[-dirty]' -> '0.1.0.3'; '0.1.0[-dirty]' -> '0.1.0.0'."""
+    m = re.fullmatch(r"(\d+\.\d+\.\d+)\.dev\d+(?:-dirty)?", version)
+    if m:
+        return m.group(1) + ".0"
     m = TAG_RE.match(version)
     if not m:
         return "0.0.0.0"

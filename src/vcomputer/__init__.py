@@ -12,7 +12,15 @@
 ничего не импортирует (__all__ пуст): пишите ``vc.имя``.
 """
 
-from ._version import HW_VERSION, __version__
+from ._version import HW_VERSION as HW_VERSION, __version__ as __version__
+from .lab import (  # noqa: F401 — адреса дополнительного профиля 3
+    GPIO_DIR, GPIO_OUT, GPIO_IN, GPIO_CONNECTED, GPIO_ERROR,
+    TIMER_PERIOD, TIMER_CTRL, TIMER_PENDING, TIMER_ACK, TIMER_MASK, TIMER_VECTOR, TIMER_STATUS,
+    ADC_VALUE, ADC_STATUS, PWM_DUTY, PWM_PIN, PWM_CTRL, PWM_PERIOD,
+    UART_RX, UART_TX, UART_CTRL, UART_STATUS, UART_RX_COUNT, UART_TX_COUNT,
+    SPI_SELECT, SPI_TX, SPI_CTRL, SPI_RX, SPI_STATUS,
+    I2C_ADDR, I2C_FIELD, I2C_CTRL, I2C_DATA, I2C_STATUS,
+)
 from .memmap import (  # noqa: F401 — адреса и регистры для программ
     CHAR_BUF, CHAR_HEAD, CHAR_OVERFLOW, CHAR_SIZE, CHAR_TAIL, DISK_BUF,
     DISK_CMD, DISK_FILE_SIZE, DISK_LEN, DISK_NAME, DISK_OFFSET,

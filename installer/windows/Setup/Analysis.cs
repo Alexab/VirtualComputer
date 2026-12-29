@@ -186,6 +186,14 @@ namespace VirtualComputer.Setup
 
         static void FindExisting(SystemReport r, string preferredInstallDir, string arpKeyName, Action<string> log)
         {
+            // При явном /dir отсутствие install.json означает отсутствие установки именно
+            // здесь. В частности, /action=uninstall не должен выбрать другую копию по ARP.
+            if (!string.IsNullOrWhiteSpace(preferredInstallDir))
+            {
+                var match = LoadExisting(preferredInstallDir);
+                if (match != null) SetExisting(r, match, log);
+                return;
+            }
             var keyNames = new List<string> { InstallRecord.DefaultArpKeyName };
             if (Uninstaller.IsValidArpKeyName(arpKeyName) &&
                 !keyNames.Contains(arpKeyName, StringComparer.OrdinalIgnoreCase)) keyNames.Add(arpKeyName);
@@ -215,49 +223,19 @@ namespace VirtualComputer.Setup
                 }
             }
 
-            // Старые или повреждённые записи «Программы и компоненты» могли исчезнуть
-            // (например, после сбоя удаления). В стандартных каталогах и указанной через
-            // /dir папке проверяем целостный install.json этой установки.
-            var candidates = new List<string>();
-            if (!string.IsNullOrWhiteSpace(preferredInstallDir)) candidates.Add(preferredInstallDir);
-            candidates.Add(InstallPlan.DefaultProgramDir(false));
-            candidates.Add(InstallPlan.DefaultProgramDir(true));
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var orderedCandidates = new List<string>();
-            foreach (string dir in candidates)
-            {
-                string full;
-                try { full = Path.GetFullPath(dir); } catch (Exception) { continue; }
-                if (seen.Add(full)) orderedCandidates.Add(full);
-            }
-
-            // Если задана папка /dir, в ней может находиться другая установка, чем та,
-            // которая зарегистрирована для текущего пользователя. Сопоставляем записи
-            // с выбранным каталогом до применения стандартного приоритета.
-            // Если пользователь указал /dir, сначала проверяем именно эту папку:
-            // запись реестра, затем маркер. Другая копия не должна блокировать её обновление.
-            if (!string.IsNullOrWhiteSpace(preferredInstallDir) && orderedCandidates.Count > 0)
-            {
-                string preferred = orderedCandidates[0];
-                var match = registered.FirstOrDefault(x => Engine.SameDirectory(x.ProgramDir, preferred));
-                if (match != null) { SetExisting(r, match, log); return; }
-                var rec = LoadExisting(preferred);
-                if (rec != null) { SetExisting(r, rec, log); return; }
-            }
-
             // Без явного /dir приоритет у зарегистрированной установки; это предотвращает
             // выбор устаревшей копии из стандартной папки.
             if (registered.Count > 0) { SetExisting(r, registered[0], log); return; }
 
             // Если запись реестра пропала, восстанавливаем обнаружение по штатному маркеру.
-            foreach (string candidate in orderedCandidates)
+            foreach (string candidate in new[] { InstallPlan.DefaultProgramDir(false), InstallPlan.DefaultProgramDir(true) })
             {
                 var rec = LoadExisting(candidate);
                 if (rec != null) { SetExisting(r, rec, log); return; }
             }
         }
 
-        static InstallRecord LoadExisting(string dir)
+        internal static InstallRecord LoadExisting(string dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return null;
             try

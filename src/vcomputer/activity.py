@@ -5,7 +5,6 @@ import math
 import os
 import re
 import threading
-import time
 from pathlib import Path
 
 from .file_lock import atomic_write_bytes, file_lock

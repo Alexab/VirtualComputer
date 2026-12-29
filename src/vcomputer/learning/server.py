@@ -3,27 +3,31 @@
 from __future__ import annotations
 
 import base64
-from http.server import BaseHTTPRequestHandler
-from importlib import resources
 import json
-from pathlib import Path
 import re
 import secrets
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler
+from importlib import resources
+from pathlib import Path
+from typing import ClassVar
 from urllib.parse import parse_qs, urlsplit
 
 from ..lesson_markup import load_glossary, render_lesson_html
 from ..project_exchange import ProjectError
+from . import desktop as _desktop
 from .catalog import (
-    ACHIEVEMENTS,
-    LearningError,
     _MAX_BODY,
     _MAX_CODE_BODY,
     _MAX_PACKAGE_BODY,
     _MAX_PREVIEW_BODY,
+    ACHIEVEMENTS,
+    LearningError,
 )
-from . import desktop as _desktop
+from .cpu import ProcessorWorkshop
+from .experiment import CourseExperiment, ExperimentConflict, LetterExperiment
+from .laboratory import Laboratory
 from .runner import RunSession
 
 
@@ -35,18 +39,28 @@ def _resolve_desktop(name):
 
 
 class LearningService:
-    _UI_STATIC_FILES = {
+    _UI_STATIC_FILES: ClassVar[dict[str, tuple[str, str, str]]] = {
         "/app.js": ("learn_ui", "app.js", "text/javascript; charset=utf-8"),
+        "/js/startup.js": ("learn_ui/js", "startup.js", "text/javascript; charset=utf-8"),
         "/styles.css": ("learn_ui", "styles.css", "text/css; charset=utf-8"),
         "/js/dom.js": ("learn_ui/js", "dom.js", "text/javascript; charset=utf-8"),
         "/js/api.js": ("learn_ui/js", "api.js", "text/javascript; charset=utf-8"),
         "/js/theme.js": ("learn_ui/js", "theme.js", "text/javascript; charset=utf-8"),
         "/js/editor.js": ("learn_ui/js", "editor.js", "text/javascript; charset=utf-8"),
+        "/js/project-review.js": ("learn_ui/js", "project-review.js", "text/javascript; charset=utf-8"),
+        "/js/study.js": ("learn_ui/js", "study.js", "text/javascript; charset=utf-8"),
+        "/js/pathway.js": ("learn_ui/js", "pathway.js", "text/javascript; charset=utf-8"),
+        "/js/experiment.js": ("learn_ui/js", "experiment.js", "text/javascript; charset=utf-8"),
+        "/js/workshop.js": ("learn_ui/js", "workshop.js", "text/javascript; charset=utf-8"),
+        "/js/cpu.js": ("learn_ui/js", "cpu.js", "text/javascript; charset=utf-8"),
+        "/js/lab.js": ("learn_ui/js", "lab.js", "text/javascript; charset=utf-8"),
+        "/js/lab-board.js": ("learn_ui/js", "lab-board.js", "text/javascript; charset=utf-8"),
         "/js/results.js": ("learn_ui/js", "results.js", "text/javascript; charset=utf-8"),
         "/js/quiz.js": ("learn_ui/js", "quiz.js", "text/javascript; charset=utf-8"),
         "/js/catalog.js": ("learn_ui/js", "catalog.js", "text/javascript; charset=utf-8"),
         "/js/inspector.js": ("learn_ui/js", "inspector.js", "text/javascript; charset=utf-8"),
         "/js/portfolio.js": ("learn_ui/js", "portfolio.js", "text/javascript; charset=utf-8"),
+        "/js/project-export.js": ("learn_ui/js", "project-export.js", "text/javascript; charset=utf-8"),
         "/js/service.js": ("learn_ui/js", "service.js", "text/javascript; charset=utf-8"),
     }
 
@@ -56,18 +70,28 @@ class LearningService:
         self.token = secrets.token_urlsafe(32)
         self.instance_id = secrets.token_hex(8)
         self.run_session = RunSession(workspace.state_dir / "inspector.json")
+        self.letters = LetterExperiment(workspace)
+        self.cpu = ProcessorWorkshop(workspace)
+        self.lab = Laboratory(workspace)
+        self.workshops = {uid: CourseExperiment(workspace, uid) for uid, unit in workspace.units.items()
+                          if unit.get("workshop_version")}
         self._guide_html_cache = None
         self._check_lock = threading.Lock()
         self._check_job = {"running": False, "job_id": None, "result": None, "error": None}
 
-    def _run_unit_check(self, ident, track):
+    def workshop(self, ident):
+        if not isinstance(ident, str) or ident not in self.workshops:
+            raise LearningError("Для этого занятия нет опыта.")
+        return self.workshops[ident]
+
+    def _run_unit_check(self, ident, track, expected_task=None, expected_script=None):
         unit = self.workspace.get_unit(ident)
         progress = self.workspace.load_progress()
-        in_transfer = bool(unit.get("transfer_task") and unit["id"] in progress["completed"])
+        in_transfer = self.workspace._verify_selection(unit, track, progress, expected_task, expected_script)
         task = unit.get("transfer_task") if in_transfer else unit.get("task")
         if not task:
             raise LearningError("Для этого блока пока нет автоматической проверки.")
-        folder = self.workspace.project_dir(unit["id"], track)
+        folder = self.workspace.project_dir(unit["id"], track, progress)
         if folder is None:
             folder, _ = self.workspace.create_project(unit["id"], track)
         from ..checking import check_task
@@ -141,9 +165,7 @@ class LearningService:
             def _auth_ok(self, origin_required=False):
                 if not self._host_ok() or self.headers.get("X-VC-Token") != service.token:
                     return False
-                if origin_required and self.headers.get("Origin") != self.server.origin:
-                    return False
-                return True
+                return not origin_required or self.headers.get("Origin") == self.server.origin
 
             def _send(self, status, content_type, body, extra_headers=None):
                 if isinstance(body, str):
@@ -162,8 +184,12 @@ class LearningService:
                 )
                 for name, value in (extra_headers or {}).items():
                     self.send_header(name, value)
-                self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.end_headers()
+                    self.wfile.write(body)
+                except ConnectionError:
+                    # При F5 браузер закрывает прежний запрос. Результат уже сохранён.
+                    self.close_connection = True
 
             def _json(self, status, data):
                 self._send(
@@ -204,6 +230,17 @@ class LearningService:
                 if path == "/docs/guide.html":
                     self._send(200, "text/html; charset=utf-8", service._render_guide_html())
                     return
+                if path.startswith("/docs/board"):
+                    from . import practicum
+                    try:
+                        asset = practicum.resource(path)
+                    except OSError:
+                        asset = None
+                    if asset is None:
+                        self._send(404, "text/plain; charset=utf-8", "Файл практикума не найден.")
+                    else:
+                        self._send(200, *asset)
+                    return
                 if not path.startswith("/api/"):
                     self._json(404, {"error": "Страница не найдена."})
                     return
@@ -212,25 +249,58 @@ class LearningService:
                     self._json(403, {"error": "Доступ к API запрещён.", "code": code})
                     return
                 query = parse_qs(urlsplit(self.path).query)
+
+                def requested_track():
+                    # Most requests already carry the route. Avoid a redundant
+                    # progress-file lock and read for every one of them.
+                    return query["track"][0] if "track" in query else service.workspace.load_progress()["track"]
+
                 try:
-                    if path == "/api/code":
+                    if path == "/api/experiment":
+                        track = requested_track()
+                        self._json(200, service.letters.view(track))
+                    elif path == "/api/workshop":
+                        self._json(200, service.workshop(query.get("id", [""])[0]).view(requested_track()))
+                    elif path == "/api/lab":
+                        self._json(200, service.lab.view(requested_track(), query.get("id", [None])[0],
+                                                        query.get("stage", ["practice"])[0],
+                                                        query.get("language", ["python"])[0]))
+                    elif path == "/api/cpu":
+                        self._json(200, service.cpu.view(requested_track(), query.get("id", [None])[0],
+                                                        query.get("stage", [None])[0]))
+                    elif path == "/api/code":
                         ident = query.get("id", [""])[0]
-                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
-                        self._json(200, service.workspace.read_code(ident, track))
+                        track = requested_track()
+                        code = service.workspace.read_code(ident, track)
+                        code["verification"] = service.workspace.verification_info(ident, track)
+                        if ident == "lesson_17_project":
+                            from .project_review import view
+                            code["review"] = view(service.workspace, Path(code["script"]), code["verification"])
+                        self._json(200, code)
                     elif path == "/api/attempts":
                         ident = query.get("id", [""])[0]
-                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        track = requested_track()
                         self._json(200, {"attempts": service.workspace.list_attempts(ident, track)})
                     elif path == "/api/glossary":
                         self._json(200, {"terms": load_glossary()})
                     elif path == "/api/catalog":
-                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        track = requested_track()
                         self._json(200, {"track": track, "units": service.workspace.list_units(track)})
                     elif path == "/api/progress":
+                        from .. import asm_course, lab_course
+                        from . import evidence, hardware_progress
                         progress = service.workspace.load_progress()
+                        progress["pathway"] = {
+                            "cpu": {k: v[0] for k, v in asm_course.LESSONS.items()},
+                            "lab": lab_course.LESSONS,
+                        }
                         progress["instance_id"] = service.instance_id
                         progress["workspace_path"] = str(service.workspace.root)
                         progress["skill_names"] = service.workspace._catalog_data.get("skill_names", {})
+                        progress["project_assessments"] = service.workspace.portfolio.assessments()
+                        progress["evidence"] = (evidence.summary(progress, service.workspace.units)
+                                                + hardware_progress.summary(progress))
+                        progress.pop("explanations", None)
                         progress["achievement_catalog"] = ACHIEVEMENTS
                         progress["activity_event_count"] = service.workspace.activity_journal.count()
                         progress["activity_summary"] = service.workspace.activity_journal.summary()
@@ -238,12 +308,20 @@ class LearningService:
                     elif path == "/api/activity/export":
                         self._json(200, service.workspace.activity_journal.export())
                     elif path == "/api/portfolio":
-                        self._json(200, {"projects": service.workspace.portfolio.list()})
+                        portfolio = service.workspace.portfolio
+                        projects = portfolio.list()
+                        by_project = {}
+                        for row in portfolio.assessments(answers=True):
+                            by_project.setdefault(row["project_id"], []).append(row)
+                        for project in projects:
+                            project["assessments"] = by_project.get(project["id"], [])
+                        self._json(200, {"projects": projects,
+                                         "skill_names": service.workspace._catalog_data["skill_names"]})
                     elif path == "/api/portfolio/samples":
                         self._json(200, {"samples": service.workspace.portfolio.samples()})
                     elif path == "/api/unit":
                         ident = query.get("id", [""])[0]
-                        track = query.get("track", [service.workspace.load_progress()["track"]])[0]
+                        track = requested_track()
                         self._json(200, service.workspace.unit_view(ident, track))
                     elif path == "/api/run/status":
                         self._json(200, service.run_session.status())
@@ -262,6 +340,9 @@ class LearningService:
                             try:
                                 data = json.loads(trace.read_text(encoding="utf-8"))
                                 after = int(query.get("after", ["-1"])[0])
+                                requested_run = query.get("run_id", [None])[0]
+                                if requested_run and requested_run != service.run_session.trace_run_id:
+                                    after = -1
                                 data["snapshots"] = [
                                     snap for snap in data.get("snapshots", [])
                                     if int(snap.get("frame", -1)) > after
@@ -296,7 +377,7 @@ class LearningService:
                 path = urlsplit(self.path).path
                 body_limit = (
                     _MAX_PACKAGE_BODY if path == "/api/portfolio/import"
-                    else _MAX_CODE_BODY if path == "/api/code/save"
+                    else _MAX_CODE_BODY if path in ("/api/code/save", "/api/project-review", "/api/experiment", "/api/workshop", "/api/cpu", "/api/lab")
                     else _MAX_PREVIEW_BODY if path == "/api/portfolio/preview"
                     else _MAX_BODY
                 )
@@ -308,18 +389,33 @@ class LearningService:
                     return
                 try:
                     payload = json.loads(self.rfile.read(length) or b"{}")
-                    if not isinstance(payload, dict):
-                        raise ValueError("ожидался JSON-объект")
-                except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                except ValueError:
+                    payload = None
+                if not isinstance(payload, dict):
                     self._json(400, {"error": "Не удалось прочитать запрос."})
                     return
                 try:
-                    if path == "/api/code/save":
+                    if path == "/api/experiment":
+                        self._json(200, service.letters.action(payload))
+                    elif path == "/api/workshop":
+                        self._json(200, service.workshop(payload.get("id")).action(payload))
+                    elif path == "/api/cpu":
+                        self._json(200, service.cpu.action(payload))
+                    elif path == "/api/lab":
+                        self._json(200, service.lab.action(payload))
+                    elif path == "/api/project-review":
+                        from .project_review import update
+                        self._json(200, update(service.workspace, payload))
+                    elif path == "/api/code/save":
                         result = service.workspace.save_code(
                             payload.get("id"), payload.get("track"),
                             payload.get("content"), payload.get("expected_sha256"),
+                            payload.get("expected_script"),
                         )
                         status = 409 if result.get("conflict") else 200
+                        if status == 200:
+                            result["verification"] = service.workspace.verification_info(
+                                payload.get("id"), payload.get("track"))
                         self._json(status, result)
                     elif path == "/api/attempts/select":
                         result = service.workspace.select_attempt(
@@ -353,7 +449,10 @@ class LearningService:
                             "summary": service.workspace.activity_journal.summary(),
                         })
                     elif path == "/api/hint":
-                        self._json(200, service.workspace.record_hint(payload.get("id"), payload.get("track")))
+                        self._json(200, service.workspace.record_hint(
+                            payload.get("id"), payload.get("track"), payload.get("task"), payload.get("script")))
+                    elif path == "/api/study":
+                        self._json(200, service.workspace.update_study(payload))
                     elif path == "/api/track":
                         self._json(200, service.workspace.set_track(payload.get("track")))
                     elif path == "/api/workspace":
@@ -362,6 +461,17 @@ class LearningService:
                     elif path == "/api/new-attempt":
                         folder, _ = service.workspace.create_project(payload.get("id"), payload.get("track"), fresh=True)
                         self._json(200, {"path": str(folder), "script": str(folder / "main.py")})
+                    elif path in ("/api/portfolio/assess", "/api/portfolio/unassess"):
+                        project_id, skill = payload.get("id"), payload.get("skill_id")
+                        if not isinstance(skill, str) or skill not in service.workspace._catalog_data["skill_names"]:
+                            raise LearningError("Выберите навык из карты курса.")
+                        portfolio = service.workspace.portfolio
+                        if path == "/api/portfolio/assess":
+                            portfolio.assess(project_id, skill, payload.get("where"), payload.get("why"))
+                            self._json(200, {"saved": True})
+                        else:
+                            portfolio.unassess(project_id, skill)
+                            self._json(200, {"removed": True})
                     elif path == "/api/portfolio/add":
                         unit = service.workspace.get_unit(payload.get("id"))
                         track = payload.get("track")
@@ -398,8 +508,11 @@ class LearningService:
                             raise ProjectError("Не удалось прочитать изображение PNG.") from None
                         service.workspace.portfolio.set_preview(payload.get("id"), preview)
                         self._json(200, {"saved": True})
+                    elif path == "/api/portfolio/export-preview":
+                        self._json(200, service.workspace.portfolio.export_preview(payload.get("id")))
                     elif path == "/api/portfolio/export":
-                        _, package = service.workspace.portfolio.export(payload.get("id"))
+                        _, package = service.workspace.portfolio.export(
+                            payload.get("id"), fingerprint=payload.get("fingerprint"), exclude=payload.get("exclude", []))
                         self._send(
                             200,
                             "application/vnd.virtualcomputer.project+zip",
@@ -417,14 +530,22 @@ class LearningService:
                         self._json(200, service.workspace.portfolio.import_archive(package))
                     elif path == "/api/portfolio/sample":
                         self._json(200, service.workspace.portfolio.import_sample(payload.get("id")))
+                    elif path == "/api/portfolio/source":
+                        text = service.workspace.portfolio.source(payload.get("id"), payload.get("name"))
+                        self._json(200, {"text": text})
+                    elif path == "/api/portfolio/lab":
+                        self._json(200, service.workspace.portfolio.lab_example(payload.get("id")))
                     elif path == "/api/portfolio/open":
-                        folder = service.workspace.portfolio.folder(payload.get("id"))
-                        _resolve_desktop("_open_editor")(folder / "main.py", service.workspace.root)
-                        self._json(200, {"script": str(folder / "main.py")})
+                        script = service.workspace.portfolio.entry_path(payload.get("id"))
+                        _resolve_desktop("_open_editor")(script, service.workspace.root)
+                        self._json(200, {"script": str(script)})
                     elif path == "/api/portfolio/run":
-                        folder = service.workspace.portfolio.folder(payload.get("id"))
-                        pid = service.run_session.start(folder, inspector=bool(payload.get("inspector", False)))
-                        self._json(200, {"pid": pid, "path": str(folder / "main.py")})
+                        portfolio = service.workspace.portfolio
+                        folder = portfolio.folder(payload.get("id"))
+                        script = portfolio.entry_path(payload.get("id"))
+                        pid = service.run_session.start(folder, inspector=bool(payload.get("inspector", False)),
+                                                        entry=script.relative_to(folder).as_posix())
+                        self._json(200, {"pid": pid, "path": str(script)})
                     elif path == "/api/open":
                         folder = service.workspace.project_dir(payload.get("id"), payload.get("track"))
                         if folder is None:
@@ -446,12 +567,15 @@ class LearningService:
                     elif path == "/api/stop":
                         self._json(200, {"stopped": service.run_session.stop()})
                     elif path == "/api/check":
-                        result = service._run_unit_check(payload.get("id"), payload.get("track"))
+                        result = service._run_unit_check(payload.get("id"), payload.get("track"),
+                                                         payload.get("task"), payload.get("script"))
                         self._json(200, result)
                     elif path == "/api/check/start":
                         self._json(202, service.start_async_check(payload.get("id"), payload.get("track")))
                     else:
                         self._json(404, {"error": "Действие не найдено."})
+                except ExperimentConflict as e:
+                    self._json(409, {"error": str(e)})
                 except LearningError as e:
                     self._json(400, {"error": str(e)})
                 except ProjectError as e:

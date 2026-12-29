@@ -1,6 +1,11 @@
 import { $, escapeHtml } from "./dom.js";
 import { getToken, localFetch, request, state } from "./api.js";
-import { showFeedback } from "./results.js";
+import { renderErrorTip, showCourseError, showFeedback } from "./results.js";
+import { offerExperiment } from "./experiment.js";
+import { bindReview, displayReview, saveNotes } from "./project-review.js";
+import { saveExplanation } from "./study.js";
+
+let refreshUnit;
 
 const PY_TOKEN_RE = /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b)|(\b(?:print|input|range|len|int|str|float|bool|list|dict|set|tuple|abs|min|max|round|ord|chr|enumerate|zip|sum|type)\b)|(\bvc(?:\.[A-Za-z_][A-Za-z0-9_]*)*\b)|(\b0[xXbBoO][0-9a-fA-F_]+\b|\b\d+(?:\.\d+)?\b)/g;
 
@@ -55,33 +60,30 @@ export function syncLineNumbers() {
 
 export function setCodeLoading(loading) {
   state.codeLoading = loading;
-  $("lesson").setAttribute("aria-busy", String(loading));
-  $("code-editor").disabled = loading;
-  $("track").disabled = loading || state.routeLoading;
-  $("save-code").disabled = loading || !state.codeDirty;
-  const attemptSelect = $("attempt-select");
-  if (attemptSelect) attemptSelect.disabled = loading || state.routeLoading;
-  for (const id of ["open", "run", "check", "fresh", "portfolio-add", "reload-code", "save-as-attempt"]) {
-    const button = $(id);
-    if (button) button.disabled = loading || state.routeLoading || (id === "check" && button.hidden);
-  }
-  document.querySelectorAll(".unit-button").forEach((button) => {
-    button.disabled = loading || state.routeLoading;
-  });
+  updateEditorAvailability();
 }
 
 export function setRouteLoading(loading) {
   state.routeLoading = loading;
-  $("track").disabled = loading || state.codeLoading;
   $("units").setAttribute("aria-busy", String(loading));
-  const attemptSelect = $("attempt-select");
-  if (attemptSelect) attemptSelect.disabled = loading || state.codeLoading;
-  for (const id of ["open", "run", "check", "fresh", "portfolio-add", "reload-code", "save-as-attempt"]) {
+  updateEditorAvailability();
+}
+
+function updateEditorAvailability() {
+  // Текст задания уже виден, пока загружаются файлы и опыт. Не показывать
+  // в это время активные кнопки, нажатие которых проигнорирует обработчик.
+  const busy = state.codeLoading || state.routeLoading;
+  $("lesson").setAttribute("aria-busy", String(busy));
+  $("project-review").inert = busy;
+  $("save-code").disabled = busy || !state.codeDirty;
+  $("hint-button").disabled = busy || state.hintLoading;
+  for (const id of ["why-text", "code-editor", "track", "attempt-select", "switch-stage", "resume-work",
+    "open", "run", "check", "fresh", "portfolio-add", "reload-code", "save-as-attempt"]) {
     const button = $(id);
-    if (button) button.disabled = loading || state.codeLoading || (id === "check" && button.hidden);
+    if (button) button.disabled = busy || (id === "check" && button.hidden);
   }
   document.querySelectorAll(".unit-button").forEach((button) => {
-    button.disabled = loading || state.codeLoading;
+    button.disabled = busy;
   });
 }
 
@@ -106,22 +108,84 @@ export async function loadAttempts() {
   }
 }
 
-export async function selectAttempt(folderName) {
-  if (!state.active || !folderName) return;
-  if (state.codeDirty && !await saveCode()) return;
+export async function changeAttempt({ folder = null, keepDraft = false } = {}) {
+  if (!state.active || state.codeLoading || state.routeLoading) return;
+  const draft = keepDraft ? $("code-editor").value : null;
+  let switching = false;
+  setCodeLoading(true);
   try {
-    const result = await request("/api/attempts/select", "POST", {
+    if (keepDraft && state.notesDirty && !await saveNotes()) return;
+    if (keepDraft && state.explanationDirty && !await saveExplanation()) return;
+    if (!keepDraft && (state.codeDirty || state.notesDirty || state.explanationDirty) && !await saveCode()) return;
+    await request(folder ? "/api/attempts/select" : "/api/new-attempt", "POST", {
       id: state.active,
       track: state.track,
-      folder: folderName,
+      ...(folder ? { folder } : {}),
     });
-    $("project-path").textContent = result.path;
-    state.projectScript = result.script;
-    await loadCode();
-    showFeedback("Открыта выбранная попытка.", "success");
+    switching = true;
+    // У каждой попытки свои условия, подсказки и история. При сохранении
+    // черновика не пытаться сначала записать его поверх изменённого файла.
+    if (keepDraft) state.codeDirty = false;
+    if (!await refreshUnit(state.active, { managedLoading: true, skipHashUpdate: true, focusTitle: false })) {
+      if (keepDraft) state.codeDirty = true;
+      return;
+    }
+    switching = false;
+    $("output").classList.remove("visible");
+    renderErrorTip("");
+    if (keepDraft) {
+      $("code-editor").value = draft;
+      state.codeDirty = true;
+      $("save-state").textContent = "Есть несохранённые изменения";
+      $("save-state").classList.add("dirty");
+      renderLineNumbers();
+      if (await saveCode()) showFeedback("Текст сохранён в новой попытке. Исходный файл оставлен без изменений.", "success");
+    } else {
+      showFeedback(folder ? "Открыта выбранная попытка." : "Создана новая попытка. Предыдущая работа сохранена.", "success");
+    }
   } catch (error) {
-    showFeedback(error.message, "error");
+    if (switching && !keepDraft) showCourseError(error);
+    else showFeedback(error.message, "error");
+  } finally {
+    setCodeLoading(false);
   }
+}
+
+function updateVerificationNotice(info) {
+  const notice = $("check-changed");
+  const messages = [];
+  if (info.previous_version) {
+    messages.push("Пройдена предыдущая версия задания. Ваш прогресс сохранён.");
+  }
+  if (info.other_script) {
+    messages.push("Последняя проверка относится к другому файлу этого проекта.");
+  } else if (info.file_changed) {
+    messages.push("Файл отличается от последней успешно проверенной версии.");
+  } else if (info.project_changed) {
+    messages.push("После успешной проверки изменились файлы проекта или настройки.");
+  }
+  notice.hidden = !messages.length;
+  notice.textContent = messages.length ? messages.join(" ") + " При желании проверьте решение ещё раз." : "";
+  const history = $("verification-history");
+  history.hidden = !info.checks.length;
+  if (history.hidden) history.open = false;
+  $("verification-entries").replaceChildren(...info.checks.map((row) => {
+    const item = document.createElement("li");
+    const date = new Date(row.checked_at);
+    const when = Number.isNaN(date.valueOf()) ? "Дата неизвестна" : date.toLocaleString("ru-RU");
+    const label = row.assessment === "technical" ? "Запуск и записка"
+      : row.transfer === undefined ? "Проверка" : row.transfer ? "Новая задача" : "Практика";
+    const title = document.createElement("strong");
+    title.textContent = [when, "Python", label, "условия v" + (row.course_version || 1), row.source_script || "main.py"].join(" · ");
+    item.append(title);
+    for (const line of [row.prompt, row.message]) {
+      if (!line) continue;
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      item.append(paragraph);
+    }
+    return item;
+  }));
 }
 
 export async function loadCode({ managedLoading = false } = {}) {
@@ -135,7 +199,9 @@ export async function loadCode({ managedLoading = false } = {}) {
     $("project-path").textContent = data.script;
     state.projectScript = data.script;
     state.codeHash = data.sha256;
+    updateVerificationNotice(data.verification);
     state.codeDirty = false;
+    displayReview(data.review);
     state.codeConflict = false;
     $("save-code").disabled = true;
     $("save-state").textContent = "Сохранено";
@@ -148,10 +214,30 @@ export async function loadCode({ managedLoading = false } = {}) {
   }
 }
 
-export async function saveCode() {
+// A second Ctrl+S or a navigation request must wait for the pending write.
+// Only its exact snapshot is saved. The learner can keep typing in the meantime.
+let pendingSave = null;
+export function saveCode() {
+  if (!pendingSave) pendingSave = saveCurrentCode().finally(() => { pendingSave = null; });
+  return pendingSave;
+}
+
+async function saveCurrentCode() {
+  if (state.explanationDirty && !await saveExplanation()) return false;
+  if (state.notesDirty && !await saveNotes()) return false;
+  const { active, track, projectScript, codeHash } = state;
+  const sameFile = () => active === state.active && track === state.track &&
+    projectScript === state.projectScript && codeHash === state.codeHash;
   if (!state.codeDirty) {
     if (state.codeHash && state.active) {
       const current = await request(`/api/code?id=${encodeURIComponent(state.active)}&track=${encodeURIComponent(state.track)}`);
+      if (!sameFile() || state.codeDirty || state.notesDirty || state.explanationDirty) return false;
+      if (current.script !== state.projectScript) {
+        showFeedback("Открыта другая попытка. Заново выберите урок, чтобы увидеть её условия.", "warning");
+        return false;
+      }
+      if (current.review) displayReview(current.review);
+      updateVerificationNotice(current.verification);
       if (current.sha256 !== state.codeHash) {
         $("code-editor").value = current.content;
         state.codeHash = current.sha256;
@@ -164,6 +250,7 @@ export async function saveCode() {
     return true;
   }
   if (state.codeConflict) return false;
+  const draft = $("code-editor").value;
   const response = await localFetch("/api/code/save", {
     method: "POST",
     cache: "no-store",
@@ -171,11 +258,13 @@ export async function saveCode() {
     body: JSON.stringify({
       id: state.active,
       track: state.track,
-      content: $("code-editor").value,
+      content: draft,
       expected_sha256: state.codeHash,
+      expected_script: state.projectScript,
     }),
   });
   const data = await response.json();
+  if (!sameFile()) return false;
   if (response.status === 409) {
     state.codeConflict = true;
     $("conflict-panel").hidden = false;
@@ -184,14 +273,21 @@ export async function saveCode() {
     return false;
   }
   if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
+  if (state.active === "python_01_start" && data.changed) offerExperiment();
   state.codeHash = data.sha256;
+  updateVerificationNotice(data.verification);
+  if ($("code-editor").value !== draft) {
+    state.codeDirty = true;
+    $("save-state").textContent = "Сохранена предыдущая версия. Сохраните новые изменения.";
+    return false;
+  }
   state.codeDirty = false;
   state.codeConflict = false;
   $("save-code").disabled = true;
   $("save-state").textContent = "Сохранено";
   $("save-state").classList.remove("dirty");
   $("conflict-panel").hidden = true;
-  return true;
+  return !state.notesDirty && !state.explanationDirty;
 }
 
 export function markCodeDirty() {
@@ -203,7 +299,9 @@ export function markCodeDirty() {
   renderLineNumbers();
 }
 
-export function bindEditorEvents({ onRun, onCheck }) {
+export function bindEditorEvents({ onRun, onCheck, loadUnit }) {
+  refreshUnit = loadUnit;
+  bindReview(updateVerificationNotice);
   $("save-code").addEventListener("click", () => saveCode().catch((error) => showFeedback(error.message, "error")));
   $("code-editor").addEventListener("input", markCodeDirty);
   $("code-editor").addEventListener("scroll", syncLineNumbers);
@@ -234,23 +332,14 @@ export function bindEditorEvents({ onRun, onCheck }) {
       state.editorEscapeTab = false;
     }
   });
-  $("reload-code").addEventListener("click", () => loadCode().catch((error) => showFeedback(error.message, "error")));
-  $("save-as-attempt").addEventListener("click", async () => {
-    try {
-      const draft = $("code-editor").value;
-      const result = await request("/api/new-attempt", "POST", { id: state.active, track: state.track });
-      await loadCode();
-      $("code-editor").value = draft;
-      markCodeDirty();
-      if (!await saveCode()) return;
-      $("project-path").textContent = result.path;
-      showFeedback("Текст сохранён в новой попытке; исходный файл оставлен без изменений.", "success");
-    } catch (error) {
-      showFeedback(error.message, "error");
-    }
+  $("reload-code").addEventListener("click", async () => {
+    if (!state.notesDirty || await saveNotes()) await loadCode().catch((error) => showFeedback(error.message, "error"));
   });
+  $("save-as-attempt").addEventListener("click", () => changeAttempt({ keepDraft: true }));
   const attemptSelect = $("attempt-select");
   if (attemptSelect) {
-    attemptSelect.addEventListener("change", (event) => selectAttempt(event.target.value));
+    attemptSelect.addEventListener("change", (event) => {
+      if (event.target.value) changeAttempt({ folder: event.target.value });
+    });
   }
 }

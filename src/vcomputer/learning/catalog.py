@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-from html.parser import HTMLParser
+import re
+from functools import lru_cache
 from importlib import resources
 from pathlib import Path
-import re
 
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
-
-import markdown
-
 
 _ID = re.compile(r"^[a-z0-9_]+$")
 _ACTIVITY_EVENTS = {
@@ -38,7 +35,7 @@ _MAX_OUTPUT = 1024 * 1024
 ACHIEVEMENTS = [
     {"id": "first_edit", "title": "Первая правка", "about": "Вы изменили и запустили обычный файл Python."},
     {"id": "first_byte", "title": "Первый байт", "about": "Вы записали данные в память компьютера."},
-    {"id": "frame_builder", "title": "Строитель рамок", "about": "Вы собрали фигуру из клеток и циклов."},
+    {"id": "frame_builder", "title": "Строитель рамок", "about": "Вы собрали рамку из клеток."},
     {"id": "first_function", "title": "Своя функция", "about": "Вы создали повторно используемый инструмент."},
     {"id": "pixel_artist", "title": "Пиксельный художник", "about": "Вы записали цвет в видеопамять."},
     {"id": "palette_explorer", "title": "Исследователь палитры", "about": "Вы изменили цветовую палитру."},
@@ -46,8 +43,8 @@ ACHIEVEMENTS = [
     {"id": "page_flipper", "title": "Две страницы", "about": "Вы использовали двойную буферизацию."},
     {"id": "input_handler", "title": "Управление работает", "about": "Вы обработали клавиатуру или мышь."},
     {"id": "sound_maker", "title": "Звукорежиссёр", "about": "Вы создали звук или мелодию."},
-    {"id": "data_saver", "title": "Сохранил данные", "about": "Вы записали и загрузили данные проекта."},
-    {"id": "game_maker", "title": "Своя игра", "about": "Вы завершили и описали собственную игру."},
+    {"id": "data_saver", "title": "Сохранил данные", "about": "Вы записали данные на виртуальный диск."},
+    {"id": "game_maker", "title": "Своя игра", "about": "Самооценка после демонстрации игры и объяснения своего правила."},
 ]
 
 
@@ -86,43 +83,6 @@ def _split_hints(source):
     return "\n".join(body).strip() + "\n", hints
 
 
-def _assignment_prompt(source):
-    lines = source.splitlines()
-    capture = False
-    result = []
-    for line in lines:
-        heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
-        if heading:
-            if capture:
-                break
-            capture = heading.group(1).strip().casefold() in {"задание", "задания"}
-            continue
-        if capture:
-            result.append(line)
-    rendered = markdown.markdown("\n".join(result), extensions=["fenced_code", "tables"])
-
-    class PromptText(HTMLParser):
-        def __init__(self):
-            super().__init__(convert_charrefs=True)
-            self.parts = []
-
-        def handle_data(self, data):
-            self.parts.append(data)
-
-        def handle_starttag(self, tag, attrs):
-            if tag in {"br", "p", "li", "pre", "div"}:
-                self.parts.append(" ")
-
-        def handle_endtag(self, tag):
-            if tag in {"p", "li", "pre", "div"}:
-                self.parts.append(" ")
-
-    parser = PromptText()
-    parser.feed(rendered)
-    parser.close()
-    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()[:700]
-
-
 def _quizzes():
     try:
         raw = tomllib.loads(_course_resource("courses/quizzes.toml"))
@@ -135,11 +95,21 @@ def _quizzes():
     }
 
 
+@lru_cache(maxsize=1)
+def _steps():
+    """Статические инструкции читаются один раз из установленного пакета."""
+    try:
+        return tomllib.loads(_course_resource("courses/steps.toml"))
+    except tomllib.TOMLDecodeError as exc:
+        raise LearningError("Не удалось прочитать шаги курса в steps.toml.") from exc
+
+
 def _catalog():
     raw = tomllib.loads(_course_resource("courses/catalog.toml"))
     labs = tomllib.loads(_course_resource("courses/labs.toml"))
     raw.setdefault("units", []).extend(labs.get("units", []))
     raw.setdefault("skill_names", {}).update(labs.get("skill_names", {}))
+    steps = _steps()
     units = {}
     for item in raw.get("units", []):
         ident = item.get("id", "")
@@ -152,7 +122,32 @@ def _catalog():
         if not isinstance(item.get("version", 1), int) or item.get("version", 1) < 1:
             raise LearningError(f"Неверная версия материалов блока {ident}.")
         item.setdefault("version", 1)
+        # Рекомендуем повторить уже встречавшиеся блоки, но не закрываем доступ.
+        guide = steps.get(ident)
+        previous = guide.get("prerequisites") if isinstance(guide, dict) else None
+        if (not isinstance(previous, list) or not all(isinstance(uid, str) and uid in units for uid in previous)
+                or len(set(previous)) != len(previous)):
+            raise LearningError(f"Проверьте список рекомендуемых занятий для {ident} в steps.toml.")
+        item["prerequisites"] = previous.copy()
+        if "workshop_version" in item and (
+            type(item["workshop_version"]) is not int or item["workshop_version"] < 1
+            or not item.get("skills") or item["skills"][0] not in raw["skill_names"]
+        ):
+            raise LearningError(f"Проверьте версию и навык опыта {ident}.")
+        match = re.fullmatch(r"lesson_(\d+)_.+", ident)
+        if match:
+            item["lesson_number"] = int(match.group(1))
         units[ident] = item
+    for experiment_id, spec in raw.get("experiments", {}).items():
+        if (not _ID.fullmatch(experiment_id) or spec.get("unit_id") not in units
+                or spec.get("skill_id") not in raw["skill_names"]
+                or type(spec.get("version")) is not int or spec["version"] < 1
+                or not spec.get("entry_points") or not set(spec["entry_points"]) <= units.keys()
+                or not set(spec.get("prerequisites", [])) <= raw["skill_names"].keys()
+                or any(len(spec.get(f"{track}_hints", [])) != 3 for track in ("junior", "adult"))):
+            raise LearningError(f"Проверьте связи, версию и подсказки опыта {experiment_id}.")
+        for ident in spec["entry_points"]:
+            units[ident].setdefault("experiments", []).append(experiment_id)
     return raw, units
 
 

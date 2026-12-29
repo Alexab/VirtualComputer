@@ -14,6 +14,8 @@ def test_activity_is_disabled_until_explicit_opt_in(tmp_path):
     assert workspace.activity_source_baselines == {}
     assert workspace.record_activity("screen_opened", screen="lesson", unit_id="lesson_01_memory",
                                      track="junior") is False
+    code = workspace.read_code("python_01_start", "junior")
+    workspace.save_code("python_01_start", "junior", "print(1)\n", code["sha256"])
     assert not workspace.activity_journal.path.exists()
 
 
@@ -80,6 +82,53 @@ def test_first_changed_source_is_detected_once_without_copying_code(tmp_path):
     assert "code" not in changed[0] and "path" not in changed[0]
     assert workspace.activity_journal.summary()["first_edits"] == 1
     assert workspace.activity_journal.summary()["first_edit_delay_average_seconds"] is not None
+
+
+def test_editor_records_only_the_first_saved_change_before_any_run_or_check(tmp_path):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    ident, track = "python_01_start", "junior"
+    folder, _ = workspace.create_project(ident, track)
+    script = folder / "main.py"
+    script.write_bytes(b"print(0)\r\n")
+    workspace.set_activity_enabled(True)
+    code = workspace.read_code(ident, track)
+    for unchanged in (code["content"], "print(0)\n"):
+        saved = workspace.save_code(ident, track, unchanged, code["sha256"])
+        assert not saved["conflict"] and not saved["changed"]
+        assert saved["sha256"] == code["sha256"]
+    assert workspace.activity_journal.summary()["first_edits"] == 0
+
+    script.write_bytes(b"print(1)\n")
+    conflict = workspace.save_code(ident, track, "print(2)\n", code["sha256"])
+    assert conflict["conflict"]
+    assert workspace.activity_journal.summary()["first_edits"] == 0
+
+    saved = workspace.save_code(ident, track, "print(2)\n", conflict["current_sha256"])
+    assert not saved["conflict"] and saved["changed"]
+    assert workspace.activity_journal.summary()["first_edits"] == 1
+    workspace.save_code(ident, track, "print(3)\n", saved["sha256"])
+    assert not workspace.record_first_edit(ident, track, script)
+    workspace.record_check(ident, {"passed": False, "task_id": "python_01_greeting"}, track, script)
+    events = workspace.activity_journal.export()["events"]
+    assert [row["event"] for row in events] == ["session_start", "first_edit_detected", "check_result"]
+    assert events[1]["unit_id"] == ident and events[1]["track"] == track
+    assert "print(" not in json.dumps(events)
+
+
+def test_editor_saves_code_when_pilot_journal_is_unwritable(tmp_path, monkeypatch):
+    workspace = LearningWorkspace(tmp_path / "learn")
+    workspace.set_activity_enabled(True)
+    ident, track = "python_01_start", "adult"
+    code = workspace.read_code(ident, track)
+
+    def unavailable(*args):
+        raise PermissionError("Журнал недоступен")
+
+    monkeypatch.setattr(workspace.activity_journal, "append", unavailable)
+    saved = workspace.save_code(ident, track, "print(1)\n", code["sha256"])
+    assert not saved["conflict"]
+    loaded = workspace.read_code(ident, track)
+    assert loaded["sha256"] == saved["sha256"] and loaded["content"] == "print(1)\n"
 
 
 def test_previously_edited_file_is_not_misreported_as_new_session_edit(tmp_path):

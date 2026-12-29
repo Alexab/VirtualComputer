@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import secrets
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 from ..proc_tree import ProcessJob, kill_process_tree, popen_tree_kwargs
-from .catalog import LearningError, _MAX_OUTPUT
+from .catalog import _MAX_OUTPUT, LearningError
 
 
 def _kill_process_tree(proc, job=None):
@@ -25,13 +25,14 @@ class RunSession:
         self.output_truncated = False
         self.error = None
         self.folder = None
+        self.script = None
         self.stopped_by_user = False
         self.lock = threading.Lock()
         self.reader = None
         self.trace_path = Path(trace_path) if trace_path else None
         self.trace_run_id = None
 
-    def start(self, folder, inspector=False):
+    def start(self, folder, inspector=False, *, entry="main.py"):
         if self.process is not None and self.process.poll() is None:
             raise LearningError("Программа уже запущена. Остановите её перед новым запуском.")
         if self.reader is not None and self.reader.is_alive():
@@ -41,9 +42,11 @@ class RunSession:
         if self.job is not None:
             self.job.close()
             self.job = None
-        script = Path(folder) / "main.py"
+        script = Path(folder) / entry
+        if not script.resolve().is_relative_to(Path(folder).resolve()):
+            raise LearningError("Файл запуска должен находиться в папке проекта.")
         if not script.is_file():
-            raise LearningError("Файл main.py не найден. Сначала создайте учебный проект.")
+            raise LearningError(f"Файл {entry} не найден. Сначала создайте учебный проект.")
         self.output = bytearray()
         self.output_truncated = False
         self.error = None
@@ -75,7 +78,7 @@ class RunSession:
                 kwargs.get("creationflags", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             )
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "vcomputer", "run", "main.py"],
+            [sys.executable, "-m", "vcomputer", "run", "--", str(entry)],
             cwd=str(folder),
             env=env,
             stdout=subprocess.PIPE,
@@ -88,6 +91,7 @@ class RunSession:
         self.job.assign(self.process)
         proc = self.process
         self.folder = Path(folder).resolve()
+        self.script = script.resolve()
         self.reader = threading.Thread(target=self._read_output, args=(proc,), daemon=True)
         self.reader.start()
         return self.process.pid
@@ -147,6 +151,7 @@ class RunSession:
             "output": output,
             "truncated": truncated,
             "error": self.error,
-            "script": str(self.folder / "main.py") if self.folder else None,
+            "script": str(self.script) if self.script else None,
             "inspector_available": bool(self.trace_path and self.trace_path.is_file()),
+            "inspector_run_id": self.trace_run_id,
         }

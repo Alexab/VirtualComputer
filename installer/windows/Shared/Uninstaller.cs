@@ -16,6 +16,7 @@ namespace VirtualComputer.Setup
         {
             if (deleteProgramDir && Directory.Exists(rec.ProgramDir))
             {
+                rec.EnsureSeparateUserDir();
                 if (log != null) log("Удаляю " + rec.ProgramDir);
                 // Сначала полностью убираем файлы. При занятой DLL или другом сбое сохраняем
                 // install.json, запись установщика и ярлыки, чтобы следующий запуск мог повторить очистку.

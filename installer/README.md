@@ -7,7 +7,10 @@
 
 ## Сборка
 
-Нужны: Windows, Python 3.10+, git, MSBuild из Visual Studio 2022 (или Build Tools) с .NET Framework 4.7.2.
+Нужны Windows, Python 3.10+, git, MSBuild из Visual Studio 2022 (или Build Tools) с .NET Framework 4.7.2.
+Две PDF-книги собираются через Edge, Chrome или Chromium. Если браузер для печати недоступен,
+сборка установщика сообщит об ошибке. Проверить только HTML можно командой
+`python installer/build/make_docs.py installer/.cache/work/html --no-pdf`.
 
 ```powershell
 python -m pip install -r installer/build/requirements.txt pygame-ce
@@ -17,27 +20,82 @@ python -m pip install -r installer/build/requirements.txt pygame-ce
 python installer/build/build.py
 ```
 
+Для повторной сборки без загрузки артефактов используйте `python installer/build/build.py --skip-fetch`.
+Установщик проверит размер и SHA-256 каждого файла из `installer/.cache` по `payload.toml`.
+
 Результат в `installer/dist/` (в git не попадает):
 
 | Файл | Что это |
 |---|---|
-| `VirtualComputerSetup-<версия>-x64.exe` | Полный установщик (≈ 100 МБ), интернет не нужен |
-| `VirtualComputerSetup-<версия>-x64-web.exe` | Lite-установщик (≈ 0,2 МБ), качает Python и колёса |
+| `VirtualComputerSetup-<версия>-x64.exe` | Полный установщик (около 126 МБ), интернет не нужен |
+| `VirtualComputerSetup-<версия>-x64-web.exe` | Lite-установщик (около 3 МБ), загружает Python, колёса и при необходимости VC++ Runtime |
 | `mirror/` | Файлы для зеркала: выложить в релиз `<версия>` на GitHub |
 | `SHA256SUMS.txt` | Контрольные суммы |
 
-Версия берётся из последнего тега git (`build/version.py`): на чистом коммите с тегом — `0.1.0`, после — `0.1.0-3-gabc1234`; локальная сборка из изменённого дерева получает суффикс `-dirty`.
+Для выпусков `build/version.py` берёт версию из Git. На коммите с тегом это, например,
+`0.1.0`, через три коммита — `0.1.0-3-gabc1234`. Для версий разработки вида `0.2.0.dev1`
+используется номер из `src/vcomputer/_version.py`, чтобы прототип отличался от предыдущего
+выпуска. Локальная сборка из изменённого дерева получает суффикс `-dirty`.
 Выпуск собирают с коммита, на котором стоит тег; файлы зеркала и установщики выкладывают в релиз с тем же именем,
 иначе запасные адреса lite-установщика не сработают.
 
 ## Проверка
 
+Проверки без установки и изменения системных ярлыков или реестра выполняют командой
+
 ```powershell
-python -m pytest installer/tests -v
+python -m pytest installer/tests/test_build_scripts.py installer/tests/test_install_switch.py installer/tests/test_acceptance.py -q
 ```
 
-Тесты ставят во временную папку в тихом режиме с `/startmenu` и `/noarp` — меню «Пуск» и реестр не трогаются.
+На Windows с компилятором C# второй тест моделирует обновление 0.1.1 → 0.1.2 во временной папке.
+Он проверяет блокировку файла, откат, восстановление после прерывания и повторную замену версии.
+Установщик при этом не запускается.
+
+Для проверки настоящей установки используйте отдельную тестовую Windows. Вторая команда ниже
+проверяет обновление 0.1.1, повторное восстановление, сохранность работ и удаление тестовой копии.
+Подставьте фактические пути к полным установщикам.
+
+```powershell
+python -m pytest installer/tests -v
+python installer/verify_lifecycle.py --previous installer/dist/VirtualComputerSetup-0.1.1-x64.exe --installer installer/dist/verified-0.1.2/VirtualComputerSetup-0.1.1-1-gbecc26b-dirty-x64.exe --evidence-dir dist/validation/0.1.2/upgrade-recheck
+```
+
+Тесты задают временные каталоги программы, работ и ярлыков. Большинство работают с `/noarp`.
+Тест занятой DLL создаёт отдельную запись удаления в реестре текущего пользователя и затем очищает её.
+При отсутствии системного VC++ Runtime установщик может запросить установку этого компонента.
 Lite-тест качает около 60 МБ и включается переменной `VC_TEST_LITE=1`.
+Чтобы указать папку проверяемой сборки вместо `installer/dist`, задайте `VC_TEST_DIST`.
+
+В `test_full_own_install_launch_uninstall` есть проверка повторного `launcher.exe learn`.
+Она запускает программу в отдельной учебной папке и повторно открывает помощник.
+Тест проверяет, что первый процесс трея продолжает работать, исходный сеанс отвечает
+и программа ученика по-прежнему держит файл открытым. Затем через канал управления
+этой папки отправляется `shutdown`. После завершения файл должен свободно переименовываться.
+В интерактивной Windows запуск может открыть вкладки браузера по умолчанию.
+Отдельно проверьте вручную возврат через значок на панели задач.
+
+### Чистая Windows без Python и сети
+
+Для приёмки 0.1.2 используйте [инструкцию тестового комплекта](acceptance/README.md).
+Соберите его на машине разработки из проверенных Full и wheel. Нужна пустая папка назначения.
+
+```powershell
+python installer/build/make_acceptance.py --preview installer/dist/verified-0.1.2 --wheel dist/validation/0.1.2/verified/vcomputer-0.1.2-py3-none-any.whl --out dist/validation/0.1.2/clean-windows/recheck
+```
+
+Для локальной 0.1.2 сверяйте контрольные суммы. В каталогах ранней и проверенной сборок
+установщики имеют одинаковые имена. По умолчанию программа выбирает Full из
+`installer/dist/verified-0.1.2/SHA256SUMS.txt`,
+сверяет его встроенный пакет с `dist/validation/0.1.2/verified/vcomputer-0.1.2-py3-none-any.whl`, проверяет
+вложения, документацию и сохранённую копию Full 0.1.1. Иные папку сборки и путь к wheel можно
+передать через `--preview` и `--wheel`. При тех же входных файлах получается побайтно одинаковый ZIP.
+
+Перенесите ZIP и контрольную сумму на отдельную чистую Windows без сети. В распакованном комплекте
+`verify_offline.ps1` без параметров выполняет только предварительную проверку. Параметр `-Run`
+включает установку, проверку графического окна и обновления, восстановление и удаление тестовых
+экземпляров. Системный VC++ Runtime остаётся. Сохраните `report.json` и `lifecycle/lifecycle.json`.
+Прямой запуск `verify_lifecycle.py` с уже доступным Python остаётся отдельной проверкой. Параметр
+`--evidence-dir` сохраняет журналы этапов и хеши прогресса за пределами временной папки.
 
 Из Git Bash параметры вида `/quiet` превращаются в пути — запускайте установщик из PowerShell или cmd
 (или с `MSYS_NO_PATHCONV=1`).
@@ -50,7 +108,7 @@ build/
   build.py            сборка всего одной командой
   version.py          версия из git describe -> VERSION -> unknown
   fetch.py            скачать артефакты в кэш (.cache/) с проверкой SHA-256
-  make_docs.py        Markdown -> HTML для ярлыков документации
+  make_docs.py        Markdown -> автономный HTML и две PDF-книги
   make_icon.py        значок
   make_payload.py     комплект: payload-full.zip / payload-lite.zip
   probe.py            проверка найденного Python (встраивается в установщик)
@@ -65,7 +123,8 @@ tests/                проверка скриптов сборки и собр
 ## Параметры установщика
 
 ```
-VirtualComputerSetup.exe [/quiet | /passive] [/mode=own|existing] [/python=путь\python.exe]
+VirtualComputerSetup.exe [/quiet | /passive] [/action=install|repair|modify|uninstall]
+    [/mode=own|existing] [/python=путь\python.exe]
     [/dir=папка] [/user=папка] [/allusers] [/desktop=0|1] [/vscode=0|1]
     [/mirror=адрес|папка] [/fallback=full] [/log=файл]
 ```
@@ -77,3 +136,9 @@ VirtualComputerSetup.exe [/quiet | /passive] [/mode=own|existing] [/python=пу�
 его можно включить через `/desktop=1`. VS Code не получает отдельного ярлыка. Удаление выполняется
 через «Установленные приложения» или `uninstall.exe [/quiet]` в папке программы. Папка с работами
 пользователя остаётся.
+
+Папку работ выбирайте вне каталога программы. При обновлении в том же каталоге установщик
+сохраняет прежнее расположение работ, если вы не выбрали другую папку. До завершения обновления
+прежние каталоги среды и документации хранятся в `.install-switch` внутри папки программы.
+Если обновление прервалось, повторите запуск с тем же каталогом. Журнал нужен для восстановления.
+При явном `/dir` установщик ищет прежнюю копию только там.

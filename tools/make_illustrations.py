@@ -243,21 +243,22 @@ def make_all() -> dict[str, str]:
     figs["text_grid_frame.svg"] = svg_wrap("Построение рамки из псевдографики", "\n".join(gparts), height=225)
 
     # 10. console_cursor.svg
-    figs["console_cursor.svg"] = svg_wrap(
-        "Работа текстовой консоли: курсор, перенос и read_line",
-        '\n'.join([
-            '<text x="24" y="34" class="title">Консоль автоматически ведёт курсор и прокрутку экрана</text>',
-            f'<rect x="28" y="54" width="320" height="148" rx="8" fill="{PAL["dark"]}" stroke="{PAL["blue"]}" stroke-width="2"/>',
-            '<text x="44" y="84" class="mono" style="fill:#94a3b8;font-size:13px">Я загадал число от 1 до 100.</text>',
-            '<text x="44" y="110" class="mono" style="fill:#e2e8f0;font-size:13px">Ваш вариант: 50_</text>',
-            '<text x="44" y="136" class="mono" style="fill:#4ade80;font-size:13px">Попыток: 1</text>',
-            '<text x="44" y="176" class="mono" style="fill:#64748b;font-size:11px">TXT_CUR_X = 10, TXT_CUR_Y = 3</text>',
-            box(380, 56, 310, 44, "vc.write() / vc.write_at()", "пишут клетки и двигают курсор", PAL["blue_soft"], PAL["blue"]),
-            box(380, 110, 310, 44, "vc.read_line()", "читает очередь символов до Enter", PAL["green_soft"], PAL["green"]),
-            box(380, 164, 310, 44, "print() != vc.write()", "print идёт в панель вывода, а не на экран", PAL["amber_soft"], PAL["amber"]),
-        ]),
-        height=230,
-    )
+    console = ['<text x="24" y="34" class="title">Курсор показывает, откуда продолжит писать vc.write()</text>']
+    for i, (command, first, second, cursor) in enumerate((
+        ("vc.write('ABC')", "ABC_", "", 3),
+        ("vc.write_at(0, 1, 'X')", "ABC_", "X", 3),
+        ("vc.write('!')", "ABC!_", "X", 4),
+    )):
+        x = 20 + i * 230
+        console.extend([
+            f'<text x="{x + 105}" y="67" text-anchor="middle" class="lbl mono">{command}</text>',
+            f'<rect x="{x}" y="80" width="210" height="74" rx="8" fill="{PAL["dark"]}"/>',
+            f'<text x="{x + 20}" y="108" class="mono" style="fill:#ffffff">{first}</text>',
+            f'<text x="{x + 20}" y="137" class="mono" style="fill:#4ade80">{second}</text>',
+            f'<text x="{x + 105}" y="177" text-anchor="middle" class="lbl">Курсор ({cursor}, 0)</text>',
+        ])
+    console.append('<text x="24" y="209" class="sub">Знак _ отмечает курсор. Запись X через write_at сохраняет его позицию в первой строке.</text>')
+    figs["console_cursor.svg"] = svg_wrap("Курсор после write и write_at", "\n".join(console), height=230)
 
     # 11. gfx_pixel_addr.svg
     pparts = ['<text x="24" y="34" class="title">2D-экран развёрнут в одномерный массив байтов: addr = VIDEO0 + y * W + x</text>']
@@ -265,12 +266,12 @@ def make_all() -> dict[str, str]:
         for col in range(6):
             rx = 34 + col * 38
             ry = 64 + row * 34
-            hit = (row == 1 and col == 3)
+            hit = (row == 1 and col == 1)
             fill = PAL["green_soft"] if hit else PAL["card"]
             stroke = PAL["green"] if hit else PAL["line"]
             pparts.append(f'<rect x="{rx}" y="{ry}" width="36" height="32" fill="{fill}" stroke="{stroke}"/>')
             pparts.append(f'<text x="{rx + 18}" y="{ry + 20}" text-anchor="middle" class="sm mono">{col},{row}</text>')
-    pparts.append(arrow(272, 114, 330, 114, label="строка за строкой"))
+    pparts.append(arrow(272, 114, 330, 114))
     for i in range(9):
         bx = 336 + i * 39
         hit = (i == 7)
@@ -278,8 +279,8 @@ def make_all() -> dict[str, str]:
         stroke = PAL["green"] if hit else PAL["line"]
         pparts.append(f'<rect x="{bx}" y="86" width="37" height="52" rx="4" fill="{fill}" stroke="{stroke}"/>')
         pparts.append(f'<text x="{bx + 18}" y="116" text-anchor="middle" class="sm mono">+{i}</text>')
-    pparts.append('<text x="336" y="164" class="sm">Сначала все байты строки y=0 (0..W-1), затем строка y=1 (W..2W-1).</text>')
-    pparts.append('<text x="34" y="200" class="sub">Для экрана 320×240 пиксель (10, 10) лежит по адресу VIDEO0 + 10 * 320 + 10 = VIDEO0 + 3210.</text>')
+    pparts.append('<text x="336" y="164" class="sm">При W = 6 точка (1, 1) даёт смещение 1 × 6 + 1 = 7.</text>')
+    pparts.append('<text x="34" y="200" class="sub">Для экрана 320×240 пиксель (10, 12) лежит по адресу VIDEO0 + 12 * 320 + 10 = VIDEO0 + 3850.</text>')
     figs["gfx_pixel_addr.svg"] = svg_wrap("Развёртка координат пикселя в линейный адрес", "\n".join(pparts), height=225)
 
     # 12. palette_dac.svg
@@ -302,7 +303,7 @@ def make_all() -> dict[str, str]:
     figs["clipping_bounds.svg"] = svg_wrap(
         "Проверка границ экрана перед записью в видеопамять",
         '\n'.join([
-            '<text x="24" y="34" class="title">Отсечение: 0 <= x < width и 0 <= y < height</text>',
+            '<text x="24" y="34" class="title">Проверяем 0 &lt;= x &lt; width и 0 &lt;= y &lt; height</text>',
             f'<rect x="50" y="58" width="240" height="140" rx="6" fill="{PAL["green_soft"]}" stroke="{PAL["green"]}" stroke-width="2"/>',
             '<text x="170" y="130" text-anchor="middle" class="lbl" style="fill:#157347">Допустимая область экрана</text>',
             '<text x="58" y="76" class="sm mono">(0, 0)</text>',
@@ -310,7 +311,7 @@ def make_all() -> dict[str, str]:
             f'<circle cx="34" cy="96" r="7" fill="{PAL["red"]}"/>',
             '<text x="48" y="100" class="sm" style="fill:#b91c1c">x = -2 (вне!)</text>',
             f'<circle cx="312" cy="148" r="7" fill="{PAL["red"]}"/>',
-            '<text x="326" y="152" class="sm" style="fill:#b91c1c">x = W → попадёт в начало следующей строки!</text>',
+            '<text x="326" y="152" class="sm" style="fill:#b91c1c">x = W при y = 0 даст начало второй строки</text>',
             box(340, 62, 348, 66, "def in_bounds(x, y, w, h):", "return 0 <= x < w and 0 <= y < h", PAL["blue_soft"], PAL["blue"], mono=True),
         ]),
         height=225,
@@ -349,18 +350,18 @@ def make_all() -> dict[str, str]:
 
     # 16. animation_loop.svg
     figs["animation_loop.svg"] = svg_wrap(
-        "Игровой цикл анимации 60 кадров в секунду",
+        "Четыре шага игрового цикла",
         '\n'.join([
             '<text x="24" y="34" class="title">Один оборот цикла = один кадр анимации</text>',
             box(26, 78, 146, 70, "1. Очистка", "gfx.clear(BLACK)", PAL["card"], PAL["line"]),
             arrow(172, 113, 206, 113),
-            box(208, 78, 152, 70, "2. Обновление", "x = x + speed", PAL["amber_soft"], PAL["amber"]),
+            box(208, 78, 152, 70, "2. Обновление", "x = 10 + frame", PAL["amber_soft"], PAL["amber"]),
             arrow(360, 113, 394, 113),
             box(396, 78, 146, 70, "3. Отрисовка", "gfx.pixel(x, y, c)", PAL["green_soft"], PAL["green"]),
             arrow(542, 113, 576, 113),
             box(578, 78, 116, 70, "4. vsync()", "ждать кадр", PAL["blue_soft"], PAL["blue"]),
             f'<path d="M 636 148 L 636 190 L 99 190 L 99 152" fill="none" stroke="{PAL["blue"]}" stroke-width="2" marker-end="url(#arr)"/>',
-            '<text x="368" y="182" text-anchor="middle" class="sm muted">повторяется 60 раз в секунду</text>',
+            '<text x="368" y="182" text-anchor="middle" class="sm muted">Цель при стандартных настройках — 60 кадров/с</text>',
         ]),
         height=220,
     )
@@ -464,7 +465,7 @@ def make_all() -> dict[str, str]:
         fparts.append(f'<rect x="{bx}" y="76" width="68" height="58" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>')
         fparts.append(f'<text x="{bx + 34}" y="112" text-anchor="middle" class="lbl mono" style="font-size:18px">{b}</text>')
     fparts.append('<text x="40" y="168" class="sm mono">64 + 32 + 16 + 8 + 4 = 124 = 0x7C → зажжены 5 центральных пикселей строки</text>')
-    fparts.append('<text x="40" y="194" class="sub">Адрес глифа: FONT8 + code * 8, где для ASCII code == ord(ch), а для кириллицы code = vc.to_code(ch).</text>')
+    fparts.append('<text x="40" y="194" class="sub">FONT8 + code * 8. Для печатных ASCII code = ord(ch), для кириллицы code = vc.to_code(ch).</text>')
     figs["font_bits_8x8.svg"] = svg_wrap("Битовая маска строки глифа 8x8", "\n".join(fparts), height=218)
 
     # 23. virtual_disk_sandbox.svg
@@ -501,25 +502,31 @@ def make_all() -> dict[str, str]:
     )
 
     # 25. lab_ring_buffer.svg
-    rb = ['<text x="24" y="34" class="title">Кольцевой буфер: индекс записи = (head + size) % capacity</text>']
-    slots = ["[0] 12", "[1] 9 (head)", "[2] пусто"]
-    for i, lbl in enumerate(slots):
-        bx = 44 + i * 190
-        fill = PAL["green_soft"] if i == 1 else (PAL["blue_soft"] if i == 0 else PAL["card"])
-        stroke = PAL["green"] if i == 1 else (PAL["blue"] if i == 0 else PAL["line"])
-        rb.append(box(bx, 74, 168, 66, lbl, "записано по кругу" if i == 0 else ("следующий pop()" if i == 1 else "свободно"), fill, stroke))
-    rb.append('<text x="44" y="180" class="sm">После pop() элемента из ячейки [0] она снова становится доступной — сдвигать весь массив не нужно.</text>')
-    figs["lab_ring_buffer.svg"] = svg_wrap("Кольцевой буфер фиксированной вместимости", "\n".join(rb), height=210)
+    rb = ['<text x="24" y="34" class="title">Очередь из двух ячеек. Куда поместится 12?</text>']
+    for i, (title, slots, head, note) in enumerate((
+        ("Записали 4 и 9", (4, 9), 0, "Нет места для 12"),
+        ("Прочитали 4", (None, 9), 1, "Свободна ячейка 0"),
+        ("Повторили запись 12", (12, 9), 1, "Порядок чтения — 9, затем 12"),
+    )):
+        x = 26 + i * 232
+        rb.append(f'<text x="{x + 100}" y="63" text-anchor="middle" class="lbl">{title}</text>')
+        for idx, value in enumerate(slots):
+            rb.append(box(x + idx * 104, 78, 94, 60, str(value) if value is not None else "пусто",
+                          f"ячейка {idx}", PAL["green_soft"] if idx == head else PAL["card"],
+                          PAL["green"] if idx == head else PAL["line"]))
+        rb.append(f'<text x="{x + 100}" y="160" text-anchor="middle" class="lbl mono">head = {head}</text>')
+        rb.append(f'<text x="{x + 100}" y="183" text-anchor="middle" class="sub">{note}</text>')
+    figs["lab_ring_buffer.svg"] = svg_wrap("Кольцевой буфер. head указывает, откуда читать", "\n".join(rb), height=210)
 
     # 26. lab_rle_compression.svg
     figs["lab_rle_compression.svg"] = svg_wrap(
         "Сжатие RLE: замена повторов на пару (длина, значение)",
         '\n'.join([
-            '<text x="24" y="34" class="title">RLE кодирует цепочки одинаковых значений в пары [длина, байт]</text>',
-            box(28, 68, 280, 66, "[0, 0, 0, 3, 3, 7]", "исходный список (6 байт)", PAL["blue_soft"], PAL["blue"], mono=True),
+            '<text x="24" y="34" class="title">RLE заменяет одинаковые цвета подряд парами [длина, цвет]</text>',
+            box(28, 68, 280, 66, "[0, 0, 0, 3, 3, 7]", "шесть элементов списка", PAL["blue_soft"], PAL["blue"], mono=True),
             arrow(308, 101, 396, 101, label="encode_runs"),
             box(400, 68, 290, 66, "[3, 0, 2, 3, 1, 7]", "3 нуля, 2 тройки, 1 семёрка", PAL["green_soft"], PAL["green"], mono=True),
-            '<text x="28" y="176" class="sub">Ограничение max_run дробит слишком длинные серии (например, > 255), чтобы длина поместилась в 1 байт.</text>',
+            '<text x="28" y="176" class="sub">При записи в файл один байт длины может хранить число повторов от 1 до 255.</text>',
         ]),
         height=205,
     )
@@ -528,14 +535,14 @@ def make_all() -> dict[str, str]:
     figs["lab_timestep_fps.svg"] = svg_wrap(
         "Одинаковая дистанция при 30, 60 и 120 FPS",
         '\n'.join([
-            '<text x="24" y="34" class="title">Движение по времени: distance = speed × (frames / fps)</text>',
-            box(30, 62, 198, 46, "30 FPS · 30 кадров = 1 с", "120 px/с × 1 с = 120 px", PAL["blue_soft"], PAL["blue"]),
-            box(30, 118, 198, 46, "60 FPS · 60 кадров = 1 с", "120 px/с × 1 с = 120 px", PAL["green_soft"], PAL["green"]),
-            box(30, 174, 198, 46, "120 FPS · 120 кадров = 1 с", "120 px/с × 1 с = 120 px", PAL["amber_soft"], PAL["amber"]),
+            '<text x="24" y="34" class="title">Как проехать 60 пикселей за секунду при разном числе кадров</text>',
+            box(30, 62, 198, 46, "30 FPS · 30 кадров = 1 с", "2 пикселя за кадр", PAL["blue_soft"], PAL["blue"]),
+            box(30, 118, 198, 46, "60 FPS · 60 кадров = 1 с", "1 пиксель за кадр", PAL["green_soft"], PAL["green"]),
+            box(30, 174, 198, 46, "120 FPS · 120 кадров = 1 с", "0,5 пикселя за кадр", PAL["amber_soft"], PAL["amber"]),
             arrow(228, 85, 330, 138),
             arrow(228, 141, 330, 141),
             arrow(228, 197, 330, 144),
-            box(336, 98, 354, 86, "Итоговая дистанция одинакова: 120 px", "фиксированный шаг dt гарантирует воспроизводимость", PAL["purple_soft"], PAL["purple"]),
+            box(336, 98, 354, 86, "Во всех случаях путь равен 60 пикселям", "скорость · 60 пикселей в секунду", PAL["purple_soft"], PAL["purple"]),
         ]),
         height=242,
     )
@@ -556,20 +563,22 @@ def make_all() -> dict[str, str]:
         sp.append(f'<line x1="{px:.1f}" y1="126" x2="{px:.1f}" y2="{py:.1f}" stroke="{PAL["green"]}" stroke-width="2.5"/>')
         sp.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5" fill="{PAL["green"]}"/>')
         sp.append(f'<text x="{px:.1f}" y="{py - 10 if val >= 0 else py + 18:.1f}" text-anchor="middle" class="sm mono">{val}</text>')
-    sp.append('<text x="40" y="212" class="sub">Смешивание двух волн = среднее их амплитуд с ограничением диапазона [-127, 127].</text>')
+    sp.append('<text x="40" y="212" class="sub">Байт PCM_BUF = амплитуда + 128. Уровням −127, 0 и 127 соответствуют байты 1, 128 и 255.</text>')
     figs["lab_pcm_sampling.svg"] = svg_wrap("Дискретные отсчёты PCM синусоиды", "\n".join(sp), height=232)
 
     # 29. lab_vm_cycle.svg
     figs["lab_vm_cycle.svg"] = svg_wrap(
         "Цикл работы простой виртуальной машины",
         '\n'.join([
-            '<text x="24" y="34" class="title">Виртуальная машина: PC → чтение инструкции → изменение ACC и memory</text>',
-            box(26, 68, 174, 88, "Программа (program)", "0: LOAD 0  1: ADD 1\n2: STORE 2 3: HALT", PAL["blue_soft"], PAL["blue"]),
-            arrow(200, 112, 250, 112, label="pc"),
-            box(254, 62, 206, 100, "Исполнитель (CPU)", "acc = 12 · pc = 4 · halted", PAL["amber_soft"], PAL["amber"]),
-            arrow(460, 112, 514, 112, label="LOAD/STORE"),
-            box(518, 68, 174, 88, "Память (memory)", "[7, 5, 12]", PAL["green_soft"], PAL["green"], mono=True),
-            '<text x="26" y="196" class="sub">Условный переход JZ меняет pc только при acc == 0; лимит 100 шагов защищает от бесконечного цикла.</text>',
+            '<text x="24" y="34" class="title">Что меняется при выполнении программы с памятью [7, 5, 0]</text>',
+            box(22, 68, 148, 88, "0 · LOAD 0", "acc = 7", PAL["blue_soft"], PAL["blue"]),
+            arrow(170, 112, 193, 112),
+            box(196, 68, 148, 88, "1 · ADD 1", "acc = 12", PAL["amber_soft"], PAL["amber"]),
+            arrow(344, 112, 367, 112),
+            box(370, 68, 148, 88, "2 · STORE 2", "memory = [7, 5, 12]", PAL["green_soft"], PAL["green"]),
+            arrow(518, 112, 541, 112),
+            box(544, 68, 148, 88, "3 · HALT", "pc = 4 · halted = True", PAL["purple_soft"], PAL["purple"]),
+            '<text x="26" y="196" class="sub">Номер команды в списке начинается с нуля. При выборке каждой команды pc увеличивается на один.</text>',
         ]),
         height=220,
     )

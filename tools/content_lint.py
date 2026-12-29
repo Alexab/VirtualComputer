@@ -16,11 +16,18 @@ from __future__ import annotations
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
+
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
+
+if __package__:
+    from .course_inventory import catalog_errors
+else:  # Прямой запуск python tools/content_lint.py.
+    from course_inventory import catalog_errors
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "src" / "vcomputer"
@@ -71,9 +78,7 @@ def prose_only(text: str) -> str:
     return cleaned
 
 
-def lint_course() -> list[str]:
-    errors: list[str] = []
-
+def load_course():
     catalog = tomllib.loads((COURSES / "catalog.toml").read_text(encoding="utf-8"))
     labs = tomllib.loads((COURSES / "labs.toml").read_text(encoding="utf-8"))
     checks_raw = tomllib.loads((COURSES / "checks.toml").read_text(encoding="utf-8"))
@@ -81,8 +86,28 @@ def lint_course() -> list[str]:
     quizzes_raw = tomllib.loads((COURSES / "quizzes.toml").read_text(encoding="utf-8"))
 
     units = list(catalog.get("units", [])) + list(labs.get("units", []))
-    checks = {c["id"]: c for c in checks_raw.get("checks", [])}
-    quizzes = {q["unit_id"]: q for q in quizzes_raw.get("quizzes", [])}
+    return units, checks_raw["checks"], quizzes_raw["quizzes"], glossary_raw
+
+
+def lint_course(course=None) -> list[str]:
+    units, check_rows, quiz_rows, glossary_raw = course if course is not None else load_course()
+    errors = catalog_errors(units)
+    checks = {c["id"]: c for c in check_rows}
+    quizzes = {q["unit_id"]: q for q in quiz_rows}
+    unit_ids = {u["id"] for u in units}
+    task_ids = [u[field] for u in units for field in ("task", "transfer_task") if u.get(field)]
+    for label, keys in (
+        ("проверка", [c["id"] for c in check_rows]),
+        ("назначение задания", task_ids),
+        ("квиз", [q["unit_id"] for q in quiz_rows]),
+    ):
+        for key, count in Counter(keys).items():
+            if count > 1:
+                errors.append(f"{key} · {label} · повтор идентификатора")
+    for key in sorted(checks.keys() - set(task_ids)):
+        errors.append(f"{key} · проверка не привязана к блоку")
+    for key in sorted(quizzes.keys() - unit_ids):
+        errors.append(f"{key} · квиз не привязан к блоку")
 
     if len(glossary_raw.get("terms", [])) < 20:
         errors.append("glossary · объём · в glossary.toml должно быть не менее 20 терминов")
@@ -102,9 +127,9 @@ def lint_course() -> list[str]:
         headings = [m.group(1).strip().casefold() for m in HEADING_RE.finditer(raw)]
 
         # 1. Обязательные разделы
-        if "задание" not in headings:
+        if not {"задание", "задания"}.intersection(headings):
             errors.append(f"{uid} · структура · отсутствует заголовок '## Задание'")
-        if not any(h.startswith("типичные ошибки") or h.startswith("что сломается") for h in headings):
+        if not any(h.startswith(("типичные ошибки", "что сломается")) for h in headings):
             errors.append(f"{uid} · структура · нет раздела 'Типичные ошибки' или 'Что сломается, если…'")
 
         # 2. Реальные различия маршрутов junior / adult
@@ -169,12 +194,19 @@ def lint_course() -> list[str]:
             qs = quiz.get("questions", [])
             if len(qs) < 3:
                 errors.append(f"{uid} · квиз · меньше 3 вопросов ({len(qs)})")
+            if len({q.get("id") for q in qs}) != len(qs):
+                errors.append(f"{uid} · квиз · повтор идентификатора вопроса")
             for q_idx, q in enumerate(qs, 1):
                 opts = q.get("options", [])
                 exps = q.get("explanations", [])
                 corr = q.get("correct")
-                if len(opts) != 4 or len(exps) != 4 or not isinstance(corr, int) or not 0 <= corr < 4:
+                if len(opts) != 4 or len(exps) != 4 or type(corr) is not int or not 0 <= corr < 4:
                     errors.append(f"{uid} · квиз Q{q_idx} · нужно 4 варианта, 4 пояснения и корректный индекс")
+                if not q.get("id") or type(q.get("version")) is not int or q["version"] < 1:
+                    errors.append(f"{uid} · квиз Q{q_idx} · добавьте идентификатор и версию")
+                if (len(set(opts)) != len(opts) or len(set(exps)) != len(exps)
+                        or any(not str(value).strip() for value in (q.get("prompt", ""), *opts, *exps))):
+                    errors.append(f"{uid} · квиз Q{q_idx} · пустой или повторённый вариант или разбор")
                 for text_val in [q.get("prompt", ""), *opts, *exps]:
                     hits = sorted({m.group(1).lower() for m in INFORMAL_RE.finditer(strip_code_and_quotes(str(text_val)))})
                     if hits:
@@ -191,13 +223,16 @@ def lint_course() -> list[str]:
 
 
 def main() -> int:
-    errors = lint_course()
+    course = load_course()
+    errors = lint_course(course)
     if errors:
         for err in errors:
             print(err)
         print(f"\nНайдено замечаний: {len(errors)}", file=sys.stderr)
         return 1
-    print("content_lint: OK (29 блоков, 0 замечаний)")
+    units, checks, quizzes, _ = course
+    questions = sum(len(q["questions"]) for q in quizzes)
+    print(f"content_lint: OK (блоков {len(units)}, проверок {len(checks)}, вопросов {questions}, 0 замечаний)")
     return 0
 
 

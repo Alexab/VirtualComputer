@@ -4,11 +4,17 @@ schema_version = 1
 user_guide_pages = [
   "README.md",
   "docs/guide.md",
+  "docs/processor.md",
+  "docs/lab.md",
+  "docs/board-practice.md",
   "docs/plan.md",
   "docs/first-run.md",
   "docs/parents.md",
   "docs/teachers.md",
   "docs/pilot-protocol.md",
+  "docs/methodology/observation-sheet.md",
+  "docs/experiments/two-letters.md",
+  "docs/experiments/observation.md",
   "docs/roadmap.md",
 ]
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from importlib import resources
+
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.10
@@ -129,14 +130,28 @@ def annotate_glossary(rendered_html: str, glossary: list[dict] | None = None) ->
     terms = load_glossary() if glossary is None else glossary
     if not terms:
         return rendered_html
-    patterns: list[tuple[str, re.Pattern, str]] = []
+    aliases: dict[str, tuple[str, str]] = {}
     for entry in terms:
-        variants = sorted({entry["term"], *entry.get("aliases", [])}, key=len, reverse=True)
-        escaped = "|".join(re.escape(v) for v in variants)
-        pat = re.compile(rf"(?<![А-Яа-яЁёA-Za-z0-9_])({escaped})(?![А-Яа-яЁёA-Za-z0-9_])", re.IGNORECASE)
-        patterns.append((entry["term"].casefold(), pat, entry["definition"]))
+        for variant in [entry["term"], *entry.get("aliases", [])]:
+            if variant:
+                aliases.setdefault(variant.casefold(), (entry["term"], entry["definition"]))
+    if not aliases:
+        return rendered_html
+    alternatives = "|".join(re.escape(v) for v in sorted(aliases, key=len, reverse=True))
+    pattern = re.compile(rf"(?<!\w)(?:{alternatives})(?!\w)", re.IGNORECASE)
 
     seen: set[str] = set()
+
+    def annotate(match):
+        word = match.group()
+        entry = aliases.get(word.casefold())
+        if not entry or entry[0] in seen:
+            return word
+        term, definition = entry
+        seen.add(term)
+        title = html.escape(definition, quote=True)
+        return f'<abbr class="glossary-term" title="{title}" data-term="{html.escape(term, quote=True)}">{word}</abbr>'
+
     tokens = re.split(r"(<[^>]+>)", rendered_html)
     stack: list[str] = []
     result: list[str] = []
@@ -158,22 +173,14 @@ def annotate_glossary(rendered_html: str, glossary: list[dict] | None = None) ->
         if any(tag in _SKIP_GLOSSARY_TAGS for tag in stack) or not token.strip():
             result.append(token)
             continue
-        text = token
-        for key, pat, definition in patterns:
-            if key in seen:
-                continue
-            m = pat.search(text)
-            if m:
-                seen.add(key)
-                title = html.escape(definition, quote=True)
-                replacement = f'<abbr class="glossary-term" title="{title}">{m.group(1)}</abbr>'
-                text = text[:m.start()] + replacement + text[m.end():]
-        result.append(text)
+        # Один проход по исходному тексту. Вставлять новый термин внутрь
+        # уже сгенерированного title нельзя, даже если он есть в определении.
+        result.append(pattern.sub(annotate, token))
     return "".join(result)
 
 
 def render_lesson_html(source: str, track: str = "adult", *, for_print: bool = False,
-                       asset_prefix: str = "/course-assets/") -> str:
+                       asset_prefix: str = "/course-assets/", glossary: bool = True) -> str:
     """Собрать HTML урока: фильтрация маршрута, выноски, Markdown, иллюстрации и глоссарий."""
     prepared = preprocess_route_markdown(source, track=track, for_print=for_print)
     prepared = _convert_callouts(prepared)
@@ -184,4 +191,4 @@ def render_lesson_html(source: str, track: str = "adult", *, for_print: bool = F
             prepared,
         )
     rendered = markdown.markdown(prepared, extensions=["fenced_code", "tables", "sane_lists"])
-    return annotate_glossary(rendered)
+    return annotate_glossary(rendered) if glossary else rendered

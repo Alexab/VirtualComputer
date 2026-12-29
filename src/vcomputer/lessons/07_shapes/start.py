@@ -1,11 +1,10 @@
-"""Урок 7. Диагонали и окружности."""
+"""Урок 7. Соедините концы и обведите мишень."""
 
 import vcomputer as vc
 
 vc.set_mode(vc.MODE_GFX)
 vc.gfx.clear(vc.BLACK)
-vc.gfx.line(10, 10, 60, 35, vc.GREEN)
-vc.gfx.line(60, 35, 10, 10, vc.ORANGE)
-vc.gfx.circle(110, 50, 22, vc.YELLOW)
-vc.gfx.circle(180, 50, 20, vc.BLUE, fill=True)
+# Исправьте конец красного отрезка. Фон рядом оставьте чёрным.
+vc.gfx.line(10, 10, 14, 10, vc.RED)
+vc.gfx.circle(100, 60, 20, vc.YELLOW)
 vc.vsync(60)

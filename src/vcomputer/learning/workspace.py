@@ -3,24 +3,24 @@
 from __future__ import annotations
 
 import hashlib
-from importlib import resources
 import json
-from pathlib import Path
 import secrets
 import threading
 import time
+from importlib import resources
+from pathlib import Path
 
 from ..activity import ActivityJournal
 from ..file_lock import atomic_write_bytes, atomic_write_text, file_lock
 from ..lesson_markup import render_lesson_html
 from ..project_exchange import ProjectPortfolio
+from . import hint_history, teaching, verification
 from .catalog import (
-    ACHIEVEMENTS,
-    LearningError,
     _ACTIVITY_EVENTS,
     _ID,
     _MAX_CODE_BYTES,
-    _assignment_prompt,
+    ACHIEVEMENTS,
+    LearningError,
     _catalog,
     _course_resource,
     _file_digest,
@@ -50,8 +50,8 @@ class LearningWorkspace:
             self._capture_activity_source_baselines()
 
     def _ensure_progress(self):
-        with file_lock(self.progress_path):
-            if self.progress_path.exists():
+        with self.lock, file_lock(self.progress_path):
+            if self.progress_path.exists() or self.progress_path.with_suffix(".json.bak").exists():
                 self.load_progress()
                 return
             self.save_progress({
@@ -71,22 +71,51 @@ class LearningWorkspace:
                 "updated_at": None,
             })
 
+    @staticmethod
+    def _read_progress(path):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
+            raise ValueError("нет версии прогресса")
+        if data["schema_version"] != 1:
+            # Не откатываем данные более новой программы на старую резервную копию.
+            raise LearningError("Формат файла прогресса не поддерживается этой версией.")
+        if data.get("track", "junior") not in ("junior", "adult"):
+            raise ValueError("неизвестный маршрут")
+        for key in ("completed", "viewed", "mastered", "practiced_skills", "mastered_skills", "achievements"):
+            if not isinstance(data.get(key, []), list) or not all(isinstance(s, str) for s in data.get(key, [])):
+                raise ValueError(f"не удалось прочитать список {key}")
+        for key in ("projects", "verified_files", "verification_history", "hints_used", "experiments",
+                    "project_reviews", "hint_history", "hint_migrations", "unit_stages", "explanations"):
+            if key in data and not isinstance(data[key], dict):
+                raise ValueError(f"не удалось прочитать раздел {key}")
+        if (any(type(n) is not int or not 0 <= n <= 3
+                for section in ("hints_used", "hint_history") for n in data.get(section, {}).values())
+                or any(not isinstance(text, str) or len(text) > 2000 for text in data.get("explanations", {}).values())
+                or any(not isinstance(choice, dict) or choice.get("stage") not in ("practice", "transfer")
+                       or type(choice.get("version")) is not int for choice in data.get("unit_stages", {}).values())
+                or any(not isinstance(v, str) for v in data.get("projects", {}).values())
+                or any(not isinstance(v, dict) for v in data.get("verified_files", {}).values())
+                or any(not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows)
+                       for rows in data.get("verification_history", {}).values())):
+            raise ValueError("повреждены ссылки на работы или историю проверок")
+        return data
+
     def load_progress(self):
-        with file_lock(self.progress_path):
+        with self.lock, file_lock(self.progress_path):
             try:
-                data = json.loads(self.progress_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as e:
+                data = self._read_progress(self.progress_path)
+            except (FileNotFoundError, ValueError) as e:
                 backup = self.progress_path.with_suffix(".json.bak")
                 try:
-                    data = json.loads(backup.read_text(encoding="utf-8"))
+                    data = self._read_progress(backup)
                     self.save_progress(data, backup=False)
-                except (OSError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     raise LearningError(
                         f"Не удалось прочитать прогресс ({e}). Резервная копия тоже недоступна. "
                         "Работы сохранены; файл прогресса находится в .vcomputer/progress.json."
                     ) from None
-        if not isinstance(data, dict) or data.get("schema_version") != 1:
-            raise LearningError("Формат файла прогресса не поддерживается этой версией.")
+            except OSError as e:
+                raise LearningError(f"Не удалось открыть файл прогресса ({e}).") from None
         data.setdefault("completed", [])
         data.setdefault("viewed", [])
         data.setdefault("mastered", [])
@@ -187,10 +216,13 @@ class LearningWorkspace:
             raise LearningError("Для времени экрана допустимо от 1 до 120 секунд.")
         if event == "hint_used" and (type(fields.get("hint_index")) is not int or not 1 <= fields["hint_index"] <= 3):
             raise LearningError("Неверный номер использованной подсказки.")
-        if event == "check_result":
-            if (not isinstance(fields.get("task_id"), str) or not _ID.fullmatch(fields["task_id"]) or
-                    fields.get("level") not in ("practice", "transfer") or type(fields.get("passed")) is not bool):
-                raise LearningError("Неверно записан результат проверки.")
+        if event == "check_result" and (
+            not isinstance(fields.get("task_id"), str)
+            or not _ID.fullmatch(fields["task_id"])
+            or fields.get("level") not in ("practice", "transfer")
+            or type(fields.get("passed")) is not bool
+        ):
+            raise LearningError("Неверно записан результат проверки.")
         if event == "run_result" and fields.get("outcome") not in ("success", "error", "stopped"):
             raise LearningError("Неизвестный итог запуска программы.")
         if event == "achievement_earned" and fields.get("achievement_id") not in {item["id"] for item in ACHIEVEMENTS}:
@@ -218,6 +250,8 @@ class LearningWorkspace:
             return data
 
     def list_units(self, track=None):
+        from ..asm_course import LESSONS
+        cpu_lessons = {unit: task for task, (_, unit) in LESSONS.items()}
         data = self.load_progress()
         track = track or data["track"]
         if track not in ("junior", "adult"):
@@ -230,22 +264,27 @@ class LearningWorkspace:
         for unit in self.units.values():
             if track not in unit["tracks"]:
                 continue
-            in_transfer = bool(unit.get("transfer_task") and unit["id"] in completed)
-            wants_transfer = in_transfer or unit.get("check_level") == "transfer"
+            in_transfer = self.needs_transfer(unit, track, data)
             result.append({
                 "id": unit["id"],
+                "position": len(result) + 1,
+                "lesson_number": unit.get("lesson_number"),
+                "experiments": unit.get("experiments", []),
+                "workshop": bool(unit.get("workshop_version")),
+                "cpu": cpu_lessons.get(unit["id"]),
+                "workshop_steps": data.get("experiments", {}).get("workshop_" + unit["id"], {}).get("completed", []),
                 "title": unit["title"],
                 "category": unit.get("category", "hardware"),
                 "duration_minutes": unit.get("duration_minutes", 20),
                 "objective": unit["objective"],
                 "intro": unit.get(track + "_intro", ""),
-                "task": unit.get("task"),
-                "check_level": "transfer" if wants_transfer else "practice",
-                "check_prompt": unit.get("check_prompt", ""),
+                "task": unit.get("transfer_task") if in_transfer else unit.get("task"),
+                "check_level": self._stage(unit, in_transfer),
+                "check_prompt": unit.get("transfer_prompt" if in_transfer else "check_prompt", ""),
                 "completed": unit["id"] in completed,
                 "mastered": unit["id"] in mastered,
                 "viewed": unit["id"] in set(data["viewed"]),
-                "changed_after_check": self._changed_after_check(unit["id"], track, data),
+                **self._verification_state(unit, track, data),
                 "skills": unit.get("skills", []),
                 "practiced_skills": [skill for skill in unit.get("skills", []) if skill in practiced_skills],
                 "mastered_skills": [skill for skill in unit.get("skills", []) if skill in mastered_skills],
@@ -260,60 +299,119 @@ class LearningWorkspace:
         except KeyError:
             raise LearningError(f"Учебный блок {ident!r} не найден.") from None
 
+    def needs_transfer(self, unit, track, data):
+        """Для новой попытки открыть практику, сохранив общий навык при смене маршрута."""
+        if not unit.get("transfer_task"):
+            return False
+        key = f"{track}:{unit['id']}"
+        folder = data["projects"].get(key)
+        choice = data.get("unit_stages", {}).get(folder)
+        if isinstance(choice, dict) and choice.get("version") == unit["version"]:
+            return choice.get("stage") == "transfer"
+        record = next(verification.records(data, key), None)
+        if not record:
+            return False
+        return (record.get("task_id") == unit["transfer_task"] or
+                record.get("course_version", 1) == unit.get("version", 1))
+
+    @staticmethod
+    def _stage(unit, transfer):
+        if unit.get("category") == "project":
+            return "project"
+        return "transfer" if transfer else "practice"
+
+    def _verify_selection(self, unit, track, data, expected_task, expected_script):
+        in_transfer = self.needs_transfer(unit, track, data)
+        active = unit["transfer_task" if in_transfer else "task"]
+        folder = self.project_dir(unit["id"], track, data)
+        if ((expected_task and active != expected_task)
+                or (expected_script and (not folder or str(folder / "main.py") != expected_script))):
+            raise LearningError("Задание или попытка изменились в другой вкладке. Откройте урок заново.")
+        return in_transfer
+
+    def update_study(self, payload):
+        unit = self.get_unit(payload.get("id"))
+        track = payload.get("track")
+        if track not in unit["tracks"]:
+            raise LearningError("Выберите маршрут.")
+        with self.lock, file_lock(self.progress_path):
+            data = self.load_progress()
+            key = f"{track}:{unit['id']}"
+            if key not in data["projects"] or not payload.get("task") or not payload.get("script"):
+                raise LearningError("Сначала откройте попытку.")
+            transfer = self._verify_selection(unit, track, data, payload["task"], payload["script"])
+            if payload.get("action") == "explain":
+                text = payload.get("text")
+                if not isinstance(text, str) or len(text) > 2000:
+                    raise LearningError("Объяснение должно быть текстом до 2000 знаков.")
+                slot = hint_history.slot(data, key, unit, transfer)
+                notes = data.setdefault("explanations", {})
+                if payload.get("previous") != notes.get(slot, ""):
+                    raise LearningError("Объяснение изменилось в другой вкладке. Скопируйте свой ответ и обновите урок.")
+                notes[slot] = text
+            elif payload.get("action") == "stage" and unit.get("transfer_task"):
+                stage = payload.get("stage")
+                if stage not in ("practice", "transfer"):
+                    raise LearningError("Неизвестный этап урока.")
+                data.setdefault("unit_stages", {})[data["projects"][key]] = {"stage": stage, "version": unit["version"]}
+            else:
+                raise LearningError("Действие недоступно для этого занятия.")
+            self.save_progress(data)
+            return {"saved": True}
+
     def unit_view(self, ident, track):
         unit = self.get_unit(ident)
         if track not in unit["tracks"]:
             raise LearningError("Этот блок не входит в выбранный маршрут.")
         data = self.set_current_unit(ident, track)
-        source, extracted_hints = _split_hints(_course_resource(unit["source"]))
-        assignment = _assignment_prompt(source)
-        hints = unit.get("hints", extracted_hints)
-        in_transfer = bool(unit.get("transfer_task") and ident in data["completed"])
-        wants_transfer = in_transfer or unit.get("check_level") == "transfer"
-        step_text = (unit.get("transfer_prompt", "") if in_transfer else
-                     unit.get("check_prompt", "") if unit.get("check_level") == "transfer" else assignment)
+        source, _ = _split_hints(_course_resource(unit["source"]))
+        in_transfer = self.needs_transfer(unit, track, data)
+        if in_transfer:
+            source = teaching.current_assignment(source, unit["transfer_prompt"])
+        key = f"{track}:{ident}"
+        other_track = "adult" if track == "junior" else "junior"
+        previous = self.project_dir(ident, other_track, data)
+        slot = hint_history.slot(data, key, unit, in_transfer)
         return {
             "id": ident,
             "version": unit.get("version", 1),
+            "lesson_number": unit.get("lesson_number"),
+            "experiments": unit.get("experiments", []),
             "category": unit.get("category", "hardware"),
             "title": unit["title"],
             "objective": unit["objective"],
             "intro": unit.get(track + "_intro", ""),
-            "first_step": unit.get(track + "_first_step") or
-                          ("Выполните это задание в редакторе main.py ниже: " +
-                           (step_text or unit.get(track + "_intro", "Измените программу."))),
-            "result_location": unit.get("result_location") or (
-                "Результат print() появится в панели вывода; графическое изображение — в окне Virtual Computer."
-                if unit.get("category") == "python" else
-                "Запустите программу, чтобы увидеть окно Virtual Computer, затем сравните его с условием проверки."
-            ),
+            **teaching.presentation(unit, track, in_transfer),
+            "other_track": other_track if previous else None,
+            "can_switch_stage": bool(unit.get("transfer_task")),
+            "explanation": data.get("explanations", {}).get(slot, ""),
             "duration_minutes": unit.get("duration_minutes", 20),
             "task": unit.get("transfer_task") if in_transfer else unit.get("task"),
-            "check_level": "transfer" if wants_transfer else "practice",
+            "check_level": self._stage(unit, in_transfer),
             "check_prompt": unit.get("transfer_prompt", unit.get("check_prompt", "")) if in_transfer else unit.get("check_prompt", ""),
             "skills": unit.get("skills", []),
             "skill_names": self._catalog_data.get("skill_names", {}),
-            "hints": hints,
-            "hints_used": data["hints_used"].get(f"{track}:{ident}", 0),
+            "hints_used": hint_history.used(data, key, unit, in_transfer),
             "quiz": self._quizzes.get(ident, []),
             "content_html": render_lesson_html(source, track=track),
             "project": self.project_info(ident, track),
-            "changed_after_check": self._changed_after_check(ident, track, data),
+            **self._verification_state(unit, track, data),
         }
 
-    def _changed_after_check(self, ident, track, data=None):
-        data = data or self.load_progress()
-        record = data["verified_files"].get(f"{track}:{ident}")
-        folder = self.project_dir(ident, track)
-        script = folder / "main.py" if folder else None
-        current_version = self.units[ident].get("version", 1)
-        return bool(record and (
-            record.get("course_version", current_version) != current_version or
-            (script and script.is_file() and _file_digest(script) != record.get("sha256"))
-        ))
+    def _verification_state(self, unit, track, data):
+        key = f"{track}:{unit['id']}"
+        folder = self.project_dir(unit["id"], track, data) if key in data["verified_files"] else None
+        return verification.status(data, key, unit, folder)
 
-    def project_dir(self, ident, track):
+    def verification_info(self, ident, track):
+        unit = self.get_unit(ident)
         data = self.load_progress()
+        return verification.status(data, f"{track}:{ident}", unit,
+                                   self.project_dir(ident, track, data), history=True)
+
+    def project_dir(self, ident, track, data=None):
+        if data is None:
+            data = self.load_progress()
         relative = data["projects"].get(f"{track}:{ident}")
         if relative:
             candidate = (self.root / relative).resolve()
@@ -347,7 +445,7 @@ class LearningWorkspace:
             raise LearningError("main.py больше 512 КиБ; откройте файл во внешнем редакторе.")
         return {"script": str(script), "content": content, "sha256": hashlib.sha256(raw).hexdigest()}
 
-    def save_code(self, ident, track, content, expected_sha256):
+    def save_code(self, ident, track, content, expected_sha256, expected_script=None):
         if not isinstance(content, str):
             raise LearningError("Текст main.py должен быть строкой.")
         try:
@@ -358,7 +456,7 @@ class LearningWorkspace:
             raise LearningError("Размер main.py превышает 512 КиБ.")
         if not isinstance(expected_sha256, str):
             raise LearningError("Не передана версия файла для проверки конфликта.")
-        with self.lock:
+        with self.lock, file_lock(self.progress_path):
             folder, _ = self.create_project(ident, track)
             script = folder / "main.py"
             if script.is_symlink():
@@ -368,7 +466,7 @@ class LearningWorkspace:
             except OSError as e:
                 raise LearningError(f"Не удалось прочитать main.py: {e}") from None
             current_hash = hashlib.sha256(current).hexdigest()
-            if current_hash != expected_sha256:
+            if current_hash != expected_sha256 or (expected_script is not None and expected_script != str(script)):
                 try:
                     current_content = current.decode("utf-8")
                 except UnicodeDecodeError:
@@ -379,11 +477,20 @@ class LearningWorkspace:
                     "current_sha256": current_hash,
                     "current_content": current_content,
                 }
+            # textarea возвращает LF даже при исходных CRLF. Не меняем ни
+            # файл, ни его отпечаток, если ученик оставил текст как был.
+            if current.replace(b"\r\n", b"\n") == raw.replace(b"\r\n", b"\n"):
+                return {"conflict": False, "changed": False, "script": str(script), "sha256": current_hash}
             try:
                 atomic_write_bytes(script, raw)
             except OSError as e:
                 raise LearningError(f"Не удалось сохранить main.py: {e}") from None
-            return {"conflict": False, "script": str(script), "sha256": hashlib.sha256(raw).hexdigest()}
+            try:
+                self.record_first_edit(ident, track, script)
+            except (LearningError, OSError):
+                # Необязательный журнал не должен превращать успешную запись в ошибку редактора.
+                pass
+            return {"conflict": False, "changed": True, "script": str(script), "sha256": hashlib.sha256(raw).hexdigest()}
 
     def create_project(self, ident, track, fresh=False):
         with self.lock, file_lock(self.progress_path):
@@ -404,7 +511,7 @@ class LearningWorkspace:
         base = self.root / "work" / track / ident
         if base.exists() and not fresh and (base / "main.py").is_file():
             data = self.load_progress()
-            data["projects"][f"{track}:{ident}"] = base.relative_to(self.root).as_posix()
+            verification.select_project(data, f"{track}:{ident}", base.relative_to(self.root).as_posix())
             self.save_progress(data)
             if data.get("activity_enabled", False):
                 self.activity_source_baselines[f"{track}:{ident}"] = _file_digest(base / "main.py")
@@ -428,7 +535,7 @@ class LearningWorkspace:
         data = self.load_progress()
         if data.get("activity_enabled", False):
             self.activity_source_baselines[f"{track}:{ident}"] = _file_digest(base / "main.py")
-        data["projects"][f"{track}:{ident}"] = base.relative_to(self.root).as_posix()
+        verification.select_project(data, f"{track}:{ident}", base.relative_to(self.root).as_posix())
         data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         self.save_progress(data)
         return base, True
@@ -479,7 +586,7 @@ class LearningWorkspace:
             raise LearningError("Попытка не найдена.")
         with self.lock, file_lock(self.progress_path):
             data = self.load_progress()
-            data["projects"][f"{track}:{ident}"] = target.relative_to(self.root.resolve()).as_posix()
+            verification.select_project(data, f"{track}:{ident}", target.relative_to(self.root).as_posix())
             data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
             self.save_progress(data)
         return {"path": str(target), "script": str(target / "main.py"), "name": folder_name}
@@ -517,29 +624,35 @@ class LearningWorkspace:
                 return False
             return self.record_activity("first_edit_detected", unit_id=ident, track=track)
 
-    def record_hint(self, ident, track):
+    def record_hint(self, ident, track, expected_task=None, expected_script=None):
         unit = self.get_unit(ident)
         if track not in unit["tracks"]:
             raise LearningError("Этот блок не входит в выбранный маршрут.")
-        _, extracted = _split_hints(_course_resource(unit["source"]))
-        hints = unit.get("hints", extracted)
         key = f"{track}:{ident}"
         with self.lock, file_lock(self.progress_path):
             data = self.load_progress()
-            used = int(data["hints_used"].get(key, 0))
+            transfer = self._verify_selection(unit, track, data, expected_task, expected_script)
+            hints = teaching.presentation(unit, track, transfer)["hints"]
+            used = hint_history.used(data, key, unit, transfer)
             if used >= len(hints):
                 raise LearningError("Для этого задания больше нет подсказок.")
-            data["hints_used"][key] = used + 1
+            hint_history.advance(data, key, unit, transfer)
             data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
             self.save_progress(data)
             self.record_activity("hint_used", unit_id=ident, track=track, hint_index=used + 1)
             return {"index": used + 1, "text": hints[used], "used": used + 1, "total": len(hints)}
 
     def _record_check(self, ident, result, track="junior", script=None):
+        from .evidence import skills_for
+
         unit = self.get_unit(ident)
         task_id = result.get("task_id", unit.get("task"))
-        is_transfer = (unit.get("check_level") == "transfer" or
-                       (unit.get("transfer_task") and task_id == unit["transfer_task"]))
+        tasks = (unit["task"], unit.get("transfer_task", unit["task"]))
+        if track not in unit["tracks"] or (script is not None and task_id not in tasks):
+            raise LearningError("Проверка относится к другому заданию или маршруту.")
+        technical = unit["category"] == "project"
+        is_transfer = not technical and (unit.get("check_level") == "transfer" or
+                                         task_id == unit.get("transfer_task"))
         passed = bool(result.get("passed"))
         if not passed:
             self.record_activity("check_result", unit_id=ident, track=track, task_id=task_id,
@@ -550,18 +663,17 @@ class LearningWorkspace:
             data["completed"].append(ident)
         if is_transfer and ident not in data["mastered"]:
             data["mastered"].append(ident)
-        for skill in unit.get("skills", []):
+        stage = "technical" if technical else "transfer" if is_transfer else "practice"
+        for skill in skills_for(ident, "lesson", stage):
             if skill not in data["practiced_skills"]:
                 data["practiced_skills"].append(skill)
             if is_transfer and skill not in data["mastered_skills"]:
                 data["mastered_skills"].append(skill)
         if script is not None:
-            data["verified_files"][f"{track}:{ident}"] = {
-                "sha256": _file_digest(script),
-                "task_id": task_id,
-                "course_version": unit.get("version", 1),
-                "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-            }
+            verification.remember(data, self.root, f"{track}:{ident}", unit, task_id,
+                                  bool(is_transfer), script, result)
+            relative_path = Path(script).resolve().parent.relative_to(self.root).as_posix()
+            data.get("unit_stages", {}).pop(relative_path, None)
         award = {
             "python_01_start": "first_edit",
             "python_05_functions": "first_function",
@@ -576,7 +688,6 @@ class LearningWorkspace:
             "lesson_12_mouse": "input_handler",
             "lesson_13_sound": "sound_maker",
             "lesson_16_files": "data_saver",
-            "lesson_17_project": "game_maker",
         }.get(ident)
         award_new = bool(award and award not in data["achievements"])
         if award_new:

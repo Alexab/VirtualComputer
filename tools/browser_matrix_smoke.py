@@ -18,18 +18,20 @@ import threading
 import time
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+if not sys.flags.isolated:
+    sys.path.insert(0, str(ROOT / "src"))
 
 try:
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+    from playwright.sync_api import expect, sync_playwright
 except ImportError as error:
     raise SystemExit(
         "Для браузерной проверки установите дополнительную зависимость: "
         'python -m pip install -e ".[ui-test]"'
     ) from error
 
+from vcomputer.learning.catalog import _catalog
 from vcomputer.project_exchange import ProjectPortfolio
 
 
@@ -85,11 +87,13 @@ def _assert_foreground_window(pid):
     user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsIconic.restype = wintypes.BOOL
 
     def collect(hwnd, _):
         process_id = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
-        if process_id.value == pid and user32.IsWindowVisible(hwnd):
+        if process_id.value == pid and user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd):
             windows.append(hwnd)
         return True
 
@@ -103,18 +107,23 @@ def _assert_foreground_window(pid):
     assert window_ids, f"pygame process {pid} has no visible top-level window"
     assert foreground and int(foreground) in window_ids, (
         f"pygame process {pid} is visible but not foreground (hwnds={window_ids}, foreground={foreground})")
+    print(f"window focus: PASS; pygame window is foreground; pid={pid}; "
+          f"visible_nonminimized={sorted(window_ids)}; foreground={foreground}", flush=True)
 
 
 def _launch_helper(workspace, use_dummy_video=True):
     env = dict(os.environ)
     for name in ("PYTHONHOME", "PYTHON_HOME", "PYTHON_MAJOR_VERSION", "PYTHON_MINOR_VERSION"):
         env.pop(name, None)
-    env["PYTHONPATH"] = str(ROOT / "src")
+    if sys.flags.isolated:
+        env.pop("PYTHONPATH", None)
+    else:
+        env["PYTHONPATH"] = str(ROOT / "src")
     if use_dummy_video:
         env["SDL_VIDEODRIVER"] = "dummy"
         env["SDL_AUDIODRIVER"] = "dummy"
     process = subprocess.Popen(
-        [sys.executable, "-s", "-m", "vcomputer", "learn", str(workspace), "--no-browser"],
+        [sys.executable, "-I" if sys.flags.isolated else "-s", "-m", "vcomputer", "learn", str(workspace), "--no-browser"],
         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
     )
@@ -134,6 +143,53 @@ def _launch_helper(workspace, use_dummy_video=True):
     return process, match.group(0)
 
 
+def _check_reading(page, context):
+    """Отрисованные формулы, словарь и каждый ответ на узком экране."""
+    problems = page.evaluate(r"""() => {
+      const problems = [];
+      const content = document.querySelector('#content');
+      const glossary = document.querySelector('#lesson-terms');
+      const entries = Array.from(glossary.querySelectorAll('dd'));
+      const terms = Array.from(content.querySelectorAll('abbr.glossary-term'));
+      if (terms.length !== entries.length || terms.some((term, i) =>
+        !term.title || term.title !== entries[i].textContent || term.title.includes('<abbr'))) {
+        problems.push('inconsistent glossary');
+      }
+      if (/\$[^$\n]+\$|\\(?:frac|pi|sin|approx|sqrt)\b/.test(content.textContent)) {
+        problems.push('raw TeX');
+      }
+      if (Array.from(content.querySelectorAll('img')).some(img => !img.alt.trim())) problems.push('empty alt');
+      const questions = document.querySelectorAll('#quiz-list fieldset');
+      if (questions.length < 3) problems.push('missing quiz');
+      for (const q of questions) {
+        const options = Array.from(q.querySelectorAll('.quiz-option'));
+        const explanation = q.querySelector('.quiz-explanation');
+        let correct = 0;
+        const answers = new Set();
+        for (const button of options) {
+          button.click();
+          if (explanation.hidden || !explanation.textContent.trim() ||
+              button.getAttribute('aria-pressed') !== 'true') problems.push('invalid feedback');
+          if (button.classList.contains('correct')) correct++;
+          answers.add(explanation.textContent);
+        }
+        if (options.length !== 4 || answers.size !== 4 || correct !== 1) {
+          problems.push('ambiguous options: ' + q.querySelector('legend').textContent);
+        }
+      }
+      const closed = Array.from(content.querySelectorAll('details:not([open])'));
+      closed.forEach(el => { el.open = true; });
+      glossary.open = true;
+      const wide = Array.from(document.querySelectorAll('.lesson-theory, #content, #quiz-panel, .quiz-question, #lesson-terms'))
+        .filter(el => el.scrollWidth > el.clientWidth + 2);
+      if (wide.length) problems.push(wide.map(el => [el.id || el.className, el.scrollWidth, el.clientWidth]));
+      closed.forEach(el => { el.open = false; });
+      glossary.open = false;
+      return problems;
+    }""")
+    assert not problems, (context, problems)
+
+
 def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_dir,
                    verify_graphics=False, verify_window_focus=False, graphics_hold_seconds=15):
     if name in ("chrome", "msedge"):
@@ -148,8 +204,8 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         page.on("request", lambda request: requests.append(request.url))
         response = page.goto(origin, wait_until="networkidle", timeout=20000)
         assert response.status == 200, f"{name}: HTTP {response.status}"
-        page.locator("#units button").nth(28).wait_for(state="attached", timeout=15000)
-        assert page.locator("#units button").count() == 29, f"{name}: expected 29 lessons"
+        _, units = _catalog()
+        expect(page.locator("#units button")).to_have_count(len(units), timeout=15000)
         page.keyboard.press("Tab")
         assert page.evaluate("document.activeElement.classList.contains('skip-link')"), (
             f"{name}: first Tab did not reach the skip link")
@@ -177,11 +233,18 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         page.locator("#theme-mode").click()
 
         # Проверка реального различия контента junior / adult и интерактивного квиза
-        page.locator("#units button").nth(6).click()
-        page.wait_for_function("() => document.querySelector('#content').innerHTML.length > 100")
+        memory_title = units["lesson_01_memory"]["title"]
+        page.locator("#units button").filter(has_text=memory_title).click()
+        expect(page.locator("#title")).to_have_text(memory_title)
+        # Заголовок меняется до загрузки опыта и инспектора. Пока они
+        # добавляются выше самопроверки, кнопки ответов ещё смещаются.
+        expect(page.locator("#track")).to_be_enabled(timeout=15000)
+        page.locator("#content img").evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
         junior_html = page.locator("#content").inner_html()
         expect(page.locator("#quiz-panel")).to_be_visible()
-        page.locator("#quiz-list .quiz-option").first.click()
+        choice = page.locator("#quiz-list .quiz-option").first
+        choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#quiz-list .quiz-explanation").first).to_be_visible()
 
         page.locator("#track").select_option("adult")
@@ -201,11 +264,12 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
             f"{name}: Esc -> Tab did not leave #code-editor")
 
         for track in ("junior", "adult"):
+            page.set_viewport_size({"width": min(widths), "height": 850})
             if page.locator("#track").input_value() != track:
                 page.locator("#track").select_option(track)
                 expect(page.locator("#track")).to_have_value(track)
                 expect(page.locator("#units button").first).to_be_enabled(timeout=15000)
-            for index in range(29):
+            for index in range(len(units)):
                 button = page.locator("#units button").nth(index)
                 title = button.locator(".unit-title").inner_text()
                 button.click()
@@ -227,8 +291,19 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                     f"{name}/{track}/{index + 1}: lesson text must precede the editor: {content_order}")
                 assert content_order["checkInWork"], (
                     f"{name}/{track}/{index + 1}: assignment check is outside the work area")
+                images = page.locator("#content img").evaluate_all("""async nodes =>
+                    Promise.all(nodes.map(async img => {
+                      await img.decode();
+                      return img.naturalWidth > 0 && img.naturalHeight > 0;
+                    }))""")
+                assert images and all(images), f"{name}/{track}/{index + 1}: broken illustration"
                 first_step = page.locator("#first-step").inner_text().strip()
-                assert first_step, f"{name}/{track}/{index + 1}: no first-step instructions"
+                assert "main.py" in first_step and len(first_step) <= 200, (name, track, index, first_step)
+                for selector in ("#check-prompt-text", "#result-location", "#experience-link", "#why-question"):
+                    part = page.locator(selector)
+                    assert part.is_visible() and part.inner_text().strip(), (name, track, index, selector)
+                assert page.locator("#prerequisites a").count() > 0 or index == 0
+                _check_reading(page, (name, track, title))
                 assert "**" not in first_step, f"{name}/{track}/{index + 1}: raw Markdown in instructions"
                 assert page.locator("#code-editor").input_value().strip(), (
                     f"{name}/{track}/{index + 1}: starter file is empty")
@@ -249,6 +324,7 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                     result = check_response.value.json()
                     assert result["passed"], f"{name}: first task did not pass: {result}"
 
+        page.set_viewport_size({"width": 1365, "height": 900})
         page.locator("#code-editor").fill("\n".join(f"line_{index}" for index in range(100)))
         gutter = page.evaluate("""async () => {
           const editor = document.querySelector('#code-editor');
@@ -305,11 +381,13 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
             expect(page.locator("#code-editor")).to_be_enabled(timeout=15000)
             expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
             page.locator("#code-editor").fill(
+                "import os\n"
                 "import vcomputer as vc\n"
                 "vc.set_mode(vc.MODE_GFX)\n"
                 "vc.gfx.clear(vc.BLACK)\n"
                 "vc.gfx.text(8, 8, 'WINDOW QA', vc.WHITE)\n"
-                "vc.gfx.flip()\n")
+                "vc.flip()\n"
+                "print('WINDOW QA', os.getpid(), os.getppid(), flush=True)\n")
             page.locator("#save-code").click()
             expect(page.locator("#save-state")).to_have_text("Сохранено", timeout=15000)
             with page.expect_response(
@@ -319,18 +397,40 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
             assert graphics_response.value.ok, f"{name}: graphics program did not start"
             expect(page.locator("#stop")).to_be_enabled(timeout=15000)
             pid = graphics_response.value.json()["pid"]
-            page.wait_for_timeout(1500)
-            run_status = page.evaluate("request('/api/run/status')")
-            assert run_status["running"], (
-                f"{name}: graphics program exited before the window check: {run_status}")
-            if verify_window_focus:
-                _assert_foreground_window(pid)
-                print("window focus: PASS; pygame window is foreground", flush=True)
-            print(f"graphics: RUNNING pid={pid} hold={graphics_hold_seconds}s", flush=True)
-            page.wait_for_timeout(max(0, graphics_hold_seconds) * 1000)
-            page.locator("#stop").click()
+            try:
+                # Холодный запуск pygame иногда дольше 1,5 с. Ждём только первый
+                # кадр, затем измеряем активное окно единожды, не запрашивая фокус.
+                deadline = time.monotonic() + 10
+                page.wait_for_timeout(1500)
+                while True:
+                    run_status = page.evaluate("request('/api/run/status')")
+                    identity = re.search(r"^WINDOW QA (\d+) (\d+)\r?$", run_status["output"], re.MULTILINE)
+                    if identity or not run_status["running"] or time.monotonic() >= deadline:
+                        break
+                    page.wait_for_timeout(100)
+                assert run_status["running"], (
+                    f"{name}: graphics program exited before the window check: {run_status}")
+                assert identity, f"{name}: no frame reported by the graphics program: {run_status}"
+                if verify_window_focus:
+                    # В Windows python.exe из venv может запустить отдельный интерпретатор.
+                    # Показанное окно должно принадлежать именно нашей запущенной программе.
+                    window_pid, parent_pid = map(int, identity.groups())
+                    assert pid in (window_pid, parent_pid), (
+                        f"{name}: unexpected process tree: launcher={pid}, child={window_pid}, parent={parent_pid}")
+                    print(f"graphics: launcher={pid} renderer={window_pid} parent={parent_pid}", flush=True)
+                    _assert_foreground_window(window_pid)
+                print(f"graphics: RUNNING pid={pid} hold={graphics_hold_seconds}s", flush=True)
+                page.wait_for_timeout(max(0, graphics_hold_seconds) * 1000)
+            finally:
+                # Не оставлять окно тестовой программы после неуспешной проверки фокуса.
+                if page.locator("#stop").is_enabled():
+                    page.locator("#stop").click()
             expect(page.locator("#run")).to_be_enabled(timeout=15000)
             print("graphics: PASS; program stopped through the helper")
+            # После закрытия окна pygame Windows может вернуть фокус другому
+            # приложению. Дальше проверяем клавиатуру в тестовом браузере.
+            if verify_window_focus:
+                page.bring_to_front()
 
         for width in widths:
             page.set_viewport_size({"width": width, "height": 800})
@@ -343,6 +443,7 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         page.locator("#portfolio-tab").focus()
         page.keyboard.press("Enter")
         page.locator("#portfolio").wait_for(state="visible", timeout=10000)
+        page.locator("#portfolio-list > *").first.wait_for(state="visible", timeout=10000)
         page.locator("#import-project-file").focus()
         assert page.evaluate("document.activeElement.id") == "import-project-file"
 
@@ -363,7 +464,8 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
                     page.locator(".file-import-label").click()
                 chooser.value.set_files(str(package_path))
 
-        page.get_by_text("импортирован в новую папку", exact=False).wait_for(timeout=15000)
+        expect(page.locator("#portfolio-feedback")).to_contain_text(
+            "импортирован в новую папку", timeout=15000)
         expect(page.locator("#portfolio-list")).to_contain_text("Проверка браузера", timeout=10000)
         assert not page_errors, f"{name}: JavaScript errors: {page_errors}"
         assert requests and all(request.startswith(origin.rstrip("/")) for request in requests), (
@@ -372,7 +474,7 @@ def _smoke_browser(playwright, name, origin, package_path, widths, screenshots_d
         if screenshots_dir:
             page.screenshot(path=str(screenshots_dir / f"{name}.png"), full_page=True)
         print(
-            f"{name}: PASS; version={browser.version}; lessons=29x2; keyboard_skip=first-tab; "
+            f"{name}: PASS; version={browser.version}; lessons={len(units)}x2; keyboard_skip=first-tab; "
             f"keyboard_import={keyboard_file_key}; requests=localhost-only ({len(requests)}); "
             f"widths={','.join(map(str, widths))}; js_errors=0"
         )
@@ -400,6 +502,36 @@ def main():
     if args.screenshots_dir:
         args.screenshots_dir.mkdir(parents=True, exist_ok=True)
 
+    # Успех в первом браузере переключает задание на контрольное. Каждый следующий
+    # должен открыть исходную заготовку и получить собственный файл прогресса.
+    for browser_name in browser_names:
+        _run_session(args, browser_name, widths)
+    return 0
+
+
+def _verify_shutdown(playwright, url):
+    browser = playwright.chromium.launch(headless=True)
+    try:
+        page = browser.new_page()
+        response = page.goto(url, wait_until="networkidle", timeout=20000)
+        assert response.status == 200
+        page.locator("#units button").first.wait_for(state="attached", timeout=15000)
+        stopped = page.evaluate("request('/api/session/shutdown', 'POST', {})")
+        assert stopped["stopping"] is True
+        page.evaluate("request('/api/progress').catch(() => null)")
+        panel = page.locator("#service-offline")
+        panel.wait_for(state="visible", timeout=5000)
+        assert "Учебный помощник остановлен" in panel.inner_text()
+        # The disabled region can include the header and lesson together.
+        for selector in ("#main", "#track", "#units"):
+            assert page.locator(selector).evaluate("element => element.closest('[inert]') !== null")
+        assert page.locator("#service-offline-heading").evaluate("element => document.activeElement === element")
+        print("shutdown: PASS; stale tab shows offline instructions")
+    finally:
+        browser.close()
+
+
+def _run_session(args, browser_name, widths):
     with tempfile.TemporaryDirectory(prefix="vcomputer-browser-smoke-") as temporary:
         base = Path(temporary)
         package_path = _prepare_package(base)
@@ -410,27 +542,11 @@ def main():
             process, url = _launch_helper(base / "learning", use_dummy_video=not args.verify_graphics)
         try:
             with sync_playwright() as playwright:
-                for browser_name in browser_names:
-                    _smoke_browser(playwright, browser_name, url, package_path, widths,
-                                   args.screenshots_dir, args.verify_graphics, args.verify_window_focus,
-                                   args.graphics_hold_seconds)
+                _smoke_browser(playwright, browser_name, url, package_path, widths,
+                               args.screenshots_dir, args.verify_graphics, args.verify_window_focus,
+                               args.graphics_hold_seconds)
                 if args.verify_shutdown:
-                    browser = playwright.chromium.launch(headless=True)
-                    try:
-                        page = browser.new_page()
-                        response = page.goto(url, wait_until="networkidle", timeout=20000)
-                        assert response.status == 200
-                        page.locator("#units button").first.wait_for(state="attached", timeout=15000)
-                        stopped = page.evaluate("request('/api/session/shutdown', 'POST', {})")
-                        assert stopped["stopping"] is True
-                        page.evaluate("request('/api/progress').catch(() => null)")
-                        panel = page.locator("#service-offline")
-                        panel.wait_for(state="visible", timeout=5000)
-                        assert "Учебный помощник остановлен" in panel.inner_text()
-                        assert page.locator("#main").evaluate("element => element.closest('.layout').inert")
-                        print("shutdown: PASS; stale tab shows offline instructions")
-                    finally:
-                        browser.close()
+                    _verify_shutdown(playwright, url)
         finally:
             if process is not None and process.poll() is None:
                 process.terminate()
@@ -440,8 +556,5 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
-    return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

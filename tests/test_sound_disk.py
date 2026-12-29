@@ -1,3 +1,4 @@
+import os
 import struct
 import wave
 
@@ -140,6 +141,30 @@ def test_disk_symlink_outside(tmp_path):
         pytest.skip("нет прав на символические ссылки")
     with pytest.raises(DiskError):
         disk.load_text("link.txt")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="NTFS junction")
+def test_disk_rejects_external_windows_junction(tmp_path):
+    import _winapi
+
+    disk = Disk(tmp_path / "disk")
+    disk.root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    original = outside / "note.txt"
+    original.write_text("original")
+    link = disk.root / "link"
+    _winapi.CreateJunction(str(outside), str(link))
+    try:
+        with pytest.raises(DiskError) as error:
+            disk.load_text("link/note.txt")
+        assert error.value.status == BAD_NAME
+        with pytest.raises(DiskError) as error:
+            disk.save_text("link/note.txt", "changed")
+        assert error.value.status == BAD_NAME
+        assert original.read_text() == "original"
+    finally:
+        link.rmdir()
 
 
 def test_disk_limits(tmp_path):

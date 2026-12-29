@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from http.server import ThreadingHTTPServer
 import json
+import logging
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import sys
 import threading
 import time
 import webbrowser
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 try:
     import tomllib
@@ -20,6 +21,14 @@ except ModuleNotFoundError:  # Python 3.10
 
 from ..util import say
 from .catalog import LearningError
+
+logger = logging.getLogger(__name__)
+
+
+class _LearningHTTPServer(ThreadingHTTPServer):
+    # Browsers request the module tree in parallel, sometimes from two tabs.
+    # Leave room for pending local connections before accept() dispatches them.
+    request_queue_size = max(32, ThreadingHTTPServer.request_queue_size)
 
 
 def _launch_idle(script):
@@ -71,20 +80,16 @@ def _open_editor(script, workspace_root):
             editor = str(settings.get("editor", "auto"))
         except (OSError, tomllib.TOMLDecodeError) as e:
             raise LearningError(f"Ошибка в .vcomputer/learning.toml: {e}") from None
-    if editor == "auto":
+    if editor in ("auto", "idle"):
         try:
             import idlelib  # noqa: F401
+        except ImportError:
+            if editor == "idle":
+                raise LearningError("IDLE не установлен. Укажите редактор в .vcomputer/learning.toml.") from None
+            editor = "system"
+        else:
             _launch_idle(script)
             return
-        except ImportError:
-            editor = "system"
-    if editor == "idle":
-        try:
-            import idlelib  # noqa: F401
-        except ImportError:
-            raise LearningError("IDLE не установлен. Укажите редактор в .vcomputer/learning.toml.") from None
-        _launch_idle(script)
-        return
     if editor == "system":
         if os.name == "nt":
             os.startfile(str(script))
@@ -136,9 +141,9 @@ def start_learning(root, track=None, open_browser=True, launcher_ready=False, de
     if track:
         workspace.set_track(track)
     service = LearningService(workspace)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), service.handler())
+    server = _LearningHTTPServer(("127.0.0.1", 0), service.handler())
     server.daemon_threads = True
-    host, port = server.server_address
+    _, port = server.server_address
     server.expected_host = f"127.0.0.1:{port}"
     server.origin = f"http://{server.expected_host}"
     url = server.origin + "/"
@@ -158,7 +163,7 @@ def start_learning(root, track=None, open_browser=True, launcher_ready=False, de
         try:
             webbrowser.open(url)
         except Exception:
-            pass
+            logger.debug("Не удалось открыть браузер", exc_info=True)
     if desktop and sys.platform.startswith("linux"):
         try:
             import pystray
@@ -178,19 +183,22 @@ def start_learning(root, track=None, open_browser=True, launcher_ready=False, de
             )
             threading.Thread(target=tray_icon.run, daemon=True, name="vcomputer-tray").start()
         except Exception:
+            logger.debug("Не удалось запустить значок в трее", exc_info=True)
             tray_icon = None
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
         say("\nУчебный помощник остановлен.", sys.stdout)
     finally:
+        service.cpu.close()
+        service.lab.close()
         service.run_session.stop()
         server.server_close()
         if tray_icon is not None:
             try:
                 tray_icon.stop()
             except Exception:
-                pass
+                logger.debug("Не удалось остановить значок в трее", exc_info=True)
         if desktop_lock is not None:
             try:
                 desktop_state.unlink(missing_ok=True)

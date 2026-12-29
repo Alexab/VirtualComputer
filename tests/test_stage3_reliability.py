@@ -30,7 +30,7 @@ def test_concurrent_progress_and_activity_writes_do_not_corrupt(tmp_path):
         ws.set_current_unit("python_01_start", "junior")
         ws.record_activity("screen_opened", screen="lesson", unit_id="python_01_start", track="junior")
         data = ws.load_progress()
-        data["hints_used"][f"junior:python_01_start"] = idx % 3
+        data["hints_used"]["junior:python_01_start"] = idx % 3
         ws.save_progress(data)
 
     with ThreadPoolExecutor(max_workers=8) as pool:

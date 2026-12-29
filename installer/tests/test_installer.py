@@ -21,7 +21,21 @@ from pathlib import Path
 
 import pytest
 
-DIST = Path(__file__).resolve().parents[1] / "dist"
+DIST = Path(os.environ.get("VC_TEST_DIST", Path(__file__).resolve().parents[1] / "dist")).resolve()
+
+# Этот файл переносят отдельно от репозитория. Список сверяется с tools/course_inventory.py.
+REQUIRED_UNIT_IDS = frozenset({
+    "python_01_start", "python_02_values", "python_03_conditions",
+    "python_04_loops", "python_05_functions", "python_06_lists",
+    "lesson_01_memory", "lesson_02_symbols", "lesson_03_console",
+    "lesson_04_pixel", "lesson_05_palette", "lesson_06_functions",
+    "lesson_07_shapes", "lesson_08_sprites", "lesson_09_animation",
+    "lesson_10_pages", "lesson_11_keyboard", "lesson_12_mouse",
+    "lesson_13_sound", "lesson_14_game", "lesson_15_font",
+    "lesson_16_files", "lesson_17_project", "lab_01_line",
+    "lab_02_ring_buffer", "lab_03_rle", "lab_04_time_step",
+    "lab_05_pcm", "lab_06_vm",
+})
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="только Windows")
 
@@ -116,22 +130,7 @@ def check_install(root):
         "examples/projects/paint/LICENSE",
     ):
         assert (installed_package / relative).is_file(), relative
-    learning_page = (installed_package / "learn_ui" / "index.html").read_text(encoding="utf-8")
-    learning_page = learning_page.casefold()
-    assert "статистика пилота" in learning_page and "ничего не отправляется автоматически" in learning_page
-    learning_source = (installed_package / "learn_ui" / "index.html").read_text(encoding="utf-8")
-    learning_script = (installed_package / "learn_ui" / "app.js").read_text(encoding="utf-8")
-    learning_styles = (installed_package / "learn_ui" / "styles.css").read_text(encoding="utf-8")
-    assert 'class="sidebar-tools"' in learning_source and 'id="workspace-path"' in learning_source
-    assert 'id="line-numbers-content"' in learning_source
-    assert '"/api/workspace/open"' in learning_script and "function syncLineNumbers()" in learning_script
-    assert "overflow: hidden" in learning_styles
-    assert '<a class="skip-link" href="#main">' in learning_source
-    assert '<h2 id="title" tabindex="-1">' in learning_source
-    assert '$("title").focus({ preventScroll: true })' in learning_script
-    assert "await loadRoute({ focusTitle: false })" in learning_script
-    assert ".skip-link:focus-visible" in learning_styles
-    assert "--muted: #5c6874;" in learning_styles
+    verify_learning_assets(installed_package / "learn_ui")
     help_result = subprocess.run([str(python_exe), "-m", "vcomputer", "learn", "--help"],
                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert help_result.returncode == 0 and "--track" in help_result.stdout, help_result.stderr
@@ -139,6 +138,57 @@ def check_install(root):
     assert len(links) == 1 and len(links) == len(rec["shortcuts"])
     assert all(link.name == "Virtual Computer.lnk" for link in links)
     return rec
+
+
+def verify_learning_assets(ui):
+    """Модули поставляются отдельными файлами. Проверить импорты установленной версии."""
+    page = (ui / "index.html").read_text(encoding="utf-8")
+    assert "статистика пилота" in page.casefold() and "ничего не отправляется автоматически" in page.casefold()
+    assert 'class="sidebar-tools"' in page and 'id="workspace-path"' in page
+    assert 'id="line-numbers-content"' in page
+    assert '<a class="skip-link" href="#main">' in page
+    assert '<h2 id="title" tabindex="-1">' in page
+    styles = (ui / "styles.css").read_text(encoding="utf-8")
+    assert "overflow: hidden" in styles and ".skip-link:focus-visible" in styles
+    assert "--muted: #5c6874;" in styles
+    modules = {}
+    pending = [ui / "app.js"]
+    while pending:
+        path = pending.pop().resolve()
+        if path in modules:
+            continue
+        path.relative_to(ui.resolve())
+        modules[path] = path.read_text(encoding="utf-8")
+        for imported in re.findall(r'''(?:from|import)\s+["'](\.[^"']+\.js)["']''', modules[path]):
+            pending.append(path.parent / imported)
+    script = "\n".join(modules.values())
+    assert '"/api/workspace/open"' in script and "function syncLineNumbers()" in script
+    assert '$("title").focus({ preventScroll: true })' in script
+    assert "await loadRoute({ focusTitle: false" in script
+
+
+def check_installed_catalog(python_exe, origin, headers):
+    """Оба HTTP-маршрута должны содержать весь каталог установленного пакета."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib
+
+    python_exe = Path(python_exe)
+    root = python_exe.parent.parent if python_exe.parent.name.lower() == "scripts" else python_exe.parent
+    courses = root / "Lib" / "site-packages" / "vcomputer" / "courses"
+    ids = [
+        row["id"] for name in ("catalog.toml", "labs.toml")
+        for row in tomllib.loads((courses / name).read_text(encoding="utf-8"))["units"]
+    ]
+    assert len(ids) == len(set(ids)), ids
+    assert REQUIRED_UNIT_IDS <= set(ids), sorted(REQUIRED_UNIT_IDS - set(ids))
+    for track in ("junior", "adult"):
+        request = urllib.request.Request(origin + f"/api/catalog?track={track}", headers=headers)
+        with urllib.request.urlopen(request, timeout=10) as response:
+            catalog = json.loads(response.read().decode("utf-8"))
+        assert catalog["track"] == track
+        assert sorted(row["id"] for row in catalog["units"]) == sorted(ids), track
 
 
 def check_installed_learning(python_exe, workspace):
@@ -188,10 +238,7 @@ def check_installed_learning(python_exe, workspace):
         assert token, "Installed helper did not inject its session token into the offline page"
         headers = {"X-VC-Token": token.group(1)}
 
-        with urllib.request.urlopen(urllib.request.Request(
-                origin + "/api/catalog?track=junior", headers=headers), timeout=10) as response:
-            catalog = json.loads(response.read().decode("utf-8"))
-        assert len(catalog["units"]) == 29
+        check_installed_catalog(python_exe, origin, headers)
         with urllib.request.urlopen(urllib.request.Request(
                 origin + "/api/progress", headers=headers), timeout=10) as response:
             progress_data = json.loads(response.read().decode("utf-8"))
@@ -220,7 +267,7 @@ def check_installed_learning(python_exe, workspace):
         process.wait(timeout=10)
 
 
-def _check_learning_entrypoint(python_exe, workspace, start):
+def _check_learning_entrypoint(python_exe, workspace, start, exercise=None):
     """Проверить локальный помощник через установленную точку входа."""
     workspace.mkdir(parents=True)
     env = dict(os.environ)
@@ -242,24 +289,20 @@ def _check_learning_entrypoint(python_exe, workspace, start):
         "Write-Output \"$($p.Id)|$($Matches[1])\"; exit 0 } } }; "
         "Start-Sleep -Milliseconds 250 }; exit 1"
     )
-    pid = None
+    clean_shutdown = False
     try:
         listener = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", powershell],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25,
         )
         assert listener.returncode == 0, listener.stderr or listener.stdout
-        pid, port = map(int, listener.stdout.strip().splitlines()[-1].split("|"))
+        _, port = map(int, listener.stdout.strip().splitlines()[-1].split("|"))
         origin = f"http://127.0.0.1:{port}"
         with urllib.request.urlopen(origin + "/", timeout=10) as response:
             page = response.read().decode("utf-8")
         token = re.search(r'<meta name="vc-token" content="([^\"]+)"', page)
         assert token, "launcher did not serve the offline helper page"
-        request = urllib.request.Request(
-            origin + "/api/catalog?track=junior", headers={"X-VC-Token": token.group(1)})
-        with urllib.request.urlopen(request, timeout=10) as response:
-            catalog = json.loads(response.read().decode("utf-8"))
-        assert len(catalog["units"]) == 29
+        check_installed_catalog(python_exe, origin, {"X-VC-Token": token.group(1)})
         request = urllib.request.Request(
             origin + "/api/unit?id=python_01_start&track=junior",
             headers={"X-VC-Token": token.group(1)})
@@ -268,24 +311,88 @@ def _check_learning_entrypoint(python_exe, workspace, start):
         assert unit["id"] == "python_01_start"
         progress = json.loads((workspace / ".vcomputer" / "progress.json").read_text(encoding="utf-8"))
         assert "python_01_start" in progress["viewed"]
+        if exercise:
+            exercise(origin, token.group(1), env)
+            clean_shutdown = True
     finally:
-        stop = (f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue" if pid else
-                f"$python = '{py_path}'; Get-Process -Name python -ErrorAction SilentlyContinue | "
+        # Даже при ошибке проверки затрагиваем только изолированный Python установщика.
+        stop = (f"$python = '{py_path}'; Get-Process -Name python -ErrorAction SilentlyContinue | "
                 "Where-Object { $_.Path -and $_.Path.Equals($python, [StringComparison]::OrdinalIgnoreCase) } | "
                 "Stop-Process -Force -ErrorAction SilentlyContinue")
-        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", stop],
-                       timeout=10, check=False)
+        if not clean_shutdown:
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", stop],
+                           timeout=10, check=False)
+
+
+def _check_tray_reopen(launcher, workspace, process, origin, token, env):
+    """Повторный learn должен передать open действующему трею. Проверяем и shutdown."""
+    def api(path, payload=None):
+        body = json.dumps(payload).encode() if payload is not None else None
+        request = urllib.request.Request(origin + path, data=body, headers={
+            "X-VC-Token": token, "Origin": origin, "Content-Type": "application/json",
+        })
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+
+    args = {"id": "python_01_start", "track": "junior"}
+    script = Path(api("/api/workspace", args)["script"]).resolve()
+    script.relative_to(workspace.resolve())
+    script.write_text(
+        'import os, time\n'
+        'with open("active.txt", "w") as marker:\n'
+        '    marker.write(str(os.getpid()))\n'
+        '    marker.flush()\n'
+        '    time.sleep(60)\n', encoding="utf-8")
+    marker = script.with_name("active.txt")
+    api("/api/run", args)
+    for _ in range(100):
+        if marker.is_file() and marker.stat().st_size:
+            break
+        time.sleep(0.1)
+    student_pid = int(marker.read_text())
+    # Удерживаемый процессом файл нельзя переименовать на Windows.
+    released = marker.with_name("released.txt")
+    with pytest.raises(PermissionError):
+        marker.rename(released)
+    subprocess.run([str(launcher), "learn", str(workspace)], cwd=workspace, env=env,
+                   timeout=15, check=True)
+    assert process.poll() is None
+    status = api("/api/run/status")
+    assert status["running"] and Path(status["script"]).resolve() == script
+    assert int(marker.read_text()) == student_pid
+
+    # Протокол LearnTrayControl.Send для этой временной папки. Второе подключение
+    # возможно, когда первый запрос open уже прочитан треем.
+    key = hashlib.sha256(str(workspace.resolve()).upper().encode()).hexdigest()[:20]
+    send = (
+        "$ErrorActionPreference='Stop'; "
+        f"$pipe = [IO.Pipes.NamedPipeClientStream]::new('.', 'VirtualComputerLearn-{key}', "
+        "[IO.Pipes.PipeDirection]::Out); "
+        "try { $pipe.Connect(10000); $writer = [IO.StreamWriter]::new($pipe); "
+        "try { $writer.WriteLine('shutdown') } finally { $writer.Dispose() } "
+        "} finally { $pipe.Dispose() }"
+    )
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", send],
+                   check=True, timeout=15)
+    assert process.wait(timeout=15) == 0
+    marker.rename(released)
+    assert script.exists() and int(released.read_text()) == student_pid
 
 
 def check_launcher_learning(launcher_exe, python_exe, workspace):
     """Проверить команду learn, завершая после проверки постоянный процесс трея."""
     process = None
+
     def start(env, folder):
         nonlocal process
         process = subprocess.Popen([str(launcher_exe), "learn", str(folder)], cwd=folder, env=env)
         return process
+
+    def exercise(origin, token, env):
+        _check_tray_reopen(launcher_exe, workspace, process, origin, token, env)
+
     try:
-        _check_learning_entrypoint(python_exe, workspace, start)
+        _check_learning_entrypoint(python_exe, workspace, start, exercise)
     finally:
         if process is not None and process.poll() is None:
             process.terminate()
@@ -424,6 +531,7 @@ def test_locked_upgrade_preserves_install_for_retry(tmp_path):
             assert shortcut.is_file()
             assert Path(arp_install_location(key_name)) == tmp_path / "prog"
             assert record["program_dir"] == str(tmp_path / "prog")
+            assert Path(record["python"]).is_file() and (tmp_path / "prog" / "launcher.exe").is_file()
         finally:
             close_handle(handle)
         assert run_setup_registered(exe, tmp_path) == 0

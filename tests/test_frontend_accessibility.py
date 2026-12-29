@@ -56,8 +56,15 @@ def test_lesson_and_route_controls_wait_for_course_data():
     script = _all_js()
     assert "routeLoading: false" in script
     assert "button.disabled = state.codeLoading || state.routeLoading" in script
-    assert '$("code-editor").disabled = loading' in script
-    assert '$("track").disabled = loading || state.routeLoading' in script
+    # Обе загрузки управляют одной группой действий. Их наложение
+    # дополнительно проверяется в tests/js/editor_save.test.mjs.
+    editor = (UI / "js" / "editor.js").read_text(encoding="utf-8")
+    assert editor.count("updateEditorAvailability();") == 2
+    controls = editor.split("function updateEditorAvailability()", 1)[1].split("\n}", 1)[0]
+    assert "const busy = state.codeLoading || state.routeLoading" in controls
+    for name in ("code-editor", "track", "switch-stage", "resume-work", "hint-button"):
+        assert f'"{name}"' in controls
+    assert "button.disabled = busy" in controls
     assert '$("units").setAttribute("aria-busy", String(loading))' in script
     assert "await loadRoute({ managedLoading: true" in script
 

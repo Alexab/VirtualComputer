@@ -8,7 +8,7 @@ dynamic = ["version"]
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Alexander Bakhshiev", email = "palexab@gmail.com" }]
-description = "An educational virtual computer for learning Python through video memory, text and graphics, keyboard, mouse, sound, and disk."
+description = "An educational virtual computer for learning Python and assembly through memory, graphics, input, sound and virtual devices."
 readme = "README.md"
 requires-python = ">=3.10"
 classifiers = [
@@ -25,7 +25,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+# The wheel contents test runs pip wheel --no-build-isolation.
+dev = ["pytest>=7", "hatchling>=1.27"]
 ui-test = ["playwright>=1.57"]
 tray = ["pystray>=0.19.5", "Pillow>=10"]
 
@@ -38,6 +39,13 @@ path = "src/vcomputer/_version.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/vcomputer"]
 exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.pyo"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"docs/board-practice.md" = "vcomputer/practicum/docs/board-practice.md"
+"examples/board/README.md" = "vcomputer/practicum/examples/board/README.md"
+"examples/board/button.py" = "vcomputer/practicum/examples/board/button.py"
+"examples/board/timer.py" = "vcomputer/practicum/examples/board/timer.py"
+"examples/board/test_logic.py" = "vcomputer/practicum/examples/board/test_logic.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -70,11 +70,11 @@ namespace VirtualComputer.Setup
 
         public InstallRecord Run(InstallPlan plan, InstallRecord existing, CancellationToken cancel)
         {
-            string dir = plan.ProgramDir;
+            string dir = Path.GetFullPath(plan.ProgramDir);
             if (existing != null && !SameDirectory(dir, existing.ProgramDir))
                 throw new InvalidOperationException("Отказ от замены: прежняя установка находится в другой папке. Она останется без изменений.");
             LongPathPolicy.EnsureSupportedForInstall(dir, LongPathPolicy.Probe());
-            bool createdDir = false;
+            bool createdDir = !Directory.Exists(dir);
             InstallSwitch switchJournal = null;
             var rec = new InstallRecord
             {
@@ -86,6 +86,10 @@ namespace VirtualComputer.Setup
                 ArpKeyName = plan.ArpKeyName,
                 InstalledAt = DateTime.Now.ToString("s"),
             };
+            rec.EnsureSeparateUserDir();
+            if (existing != null) existing.EnsureSeparateUserDir();
+            if (existing == null && !createdDir && Directory.EnumerateFileSystemEntries(dir).Any())
+                throw new InvalidOperationException("Папка " + dir + " не пуста. Выберите пустую или новую папку.");
             try
             {
                 if (existing != null)
@@ -115,16 +119,12 @@ namespace VirtualComputer.Setup
                             throw new InvalidOperationException(
                                 "Учебный помощник не завершился. Закройте его через значок Virtual Computer в системном трее и повторите обновление.");
                     }
-                    Step(2, "Удаляю прежнюю версию " + existing.Version + " (ваши программы остаются)");
-                    if (!Uninstaller.Remove(existing, log.Write))
-                        throw new InvalidOperationException(
-                            "Не удалось полностью удалить прежнюю версию из «" + dir + "». " +
-                            "Установщик повторил попытки, но папка остаётся занята. Закройте программы Virtual Computer и повторите установку.");
+                    Step(2, "Сохраняю прежнюю версию " + existing.Version + " до завершения обновления");
                 }
-                if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
-                    throw new InvalidOperationException("Папка " + dir + " не пуста. Выберите другую папку или удалите её.");
+                cancel.ThrowIfCancellationRequested();
                 Directory.CreateDirectory(dir);
-                createdDir = true;
+                switchJournal = new InstallSwitch(dir);
+                switchJournal.PrepareProgram();
                 string setupTmp = Path.Combine(dir, ".setup");
                 string wheels = Path.Combine(setupTmp, "wheels");
                 Directory.CreateDirectory(wheels);
@@ -167,11 +167,12 @@ namespace VirtualComputer.Setup
                 int check = Proc.Run(rec.Python, new[] { "-E", "-X", "utf8", "-s", "-m", "vcomputer", "--version" }, dir, log.Write);
                 if (check != 0) throw new InvalidOperationException("vcomputer не запускается после установки");
 
+                cancel.ThrowIfCancellationRequested();
                 Step(80, "Файлы программы");
-                switchJournal = new InstallSwitch(dir);
                 switchJournal.TrackFile(rec.LauncherExe);
                 switchJournal.TrackFile(rec.UninstallExe);
                 switchJournal.TrackFile(Path.Combine(dir, "vcomputer.ico"));
+                switchJournal.TrackFile(Path.Combine(dir, "THIRD_PARTY_NOTICES.md"));
                 switchJournal.TrackFile(Path.Combine(dir, InstallRecord.FileName));
                 WriteResource("launcher.exe", rec.LauncherExe);
                 WriteResource("launcher.exe", rec.UninstallExe);     // та же программа: без параметров удаляет
@@ -199,6 +200,15 @@ namespace VirtualComputer.Setup
                 }
                 rec.Save();
                 switchJournal.Commit();
+                if (existing != null)
+                {
+                    // Убираем только прежние ярлыки и регистрацию, которые больше не используются.
+                    existing.Shortcuts.RemoveAll(path => rec.Shortcuts.Contains(path, StringComparer.OrdinalIgnoreCase));
+                    if (rec.RegisteredArp && rec.AllUsers == existing.AllUsers &&
+                        string.Equals(rec.ArpKeyName, existing.ArpKeyName, StringComparison.OrdinalIgnoreCase))
+                        existing.RegisteredArp = false;
+                    Uninstaller.Remove(existing, log.Write, false);
+                }
                 Step(100, "Готово");
                 return rec;
             }
@@ -212,8 +222,10 @@ namespace VirtualComputer.Setup
                 catch (Exception eSwitch) { log.Write("Откат журнала переключения: " + eSwitch.Message); }
                 try
                 {
-                    rec.ProgramDir = dir;
-                    Uninstaller.Remove(rec, log.Write, createdDir);
+                    // Журнал уже восстановил старые ярлыки и ARP. Повторное удаление
+                    // по rec здесь затронуло бы восстановленную установку.
+                    if (createdDir && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                        Directory.Delete(dir);
                 }
                 catch (Exception e2) { log.Write("Откат не удался: " + e2.Message); }
                 throw;

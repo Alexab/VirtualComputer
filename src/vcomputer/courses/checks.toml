@@ -2,44 +2,59 @@ schema_version = 1
 
 [[checks]]
 id = "python_01_greeting"
-kind = "stdout_contains"
+kind = "stdout_equals"
 expected = "Привет, Виртуальный компьютер!"
-success = "Сообщение найдено в выводе программы."
+success = "Программа вывела заданное приветствие без лишних сообщений."
 
 [[checks]]
 id = "python_02_result"
-kind = "global_product"
-left = "price"
-right = "count"
-result = "total"
-expected = 24
-success = "total рассчитан из двух переменных и равен 24."
+kind = "receipt"
+globals = ["price", "count", "total"]
+foundation_cases = [
+  { label = "цена 6, количество 4", stdin = "6\n", price = 6, count = 4 },
+  { label = "цена 2, количество 4", stdin = "2\n", price = 2, count = 4 },
+  { label = "цена 0, количество 4", stdin = "0\n", price = 0, count = 4 },
+]
+success = "Для трёх цен правильно рассчитаны и выведены суммы 24, 8 и 0."
 
 [[checks]]
 id = "python_03_branch"
-kind = "stdout_distinct_branches"
-cases = ["да\n", "нет\n", "может быть\n"]
-success = "Новый вариант ответа «может быть» обработан отдельной веткой."
+kind = "dialog"
+allow_prompt = true
+foundation_cases = [
+  { label = "да", stdin = "да\n", reply = "Продолжаем" },
+  { label = "нет", stdin = "нет\n", reply = "Попробуйте ещё раз" },
+  { label = "может быть", stdin = "может быть\n", reply = "Подумаем ещё немного" },
+  { label = "не знаю", stdin = "не знаю\n", reply = "Попробуйте ещё раз" },
+]
+success = "Верно выбраны три реакции, в том числе ответ на неожиданную реплику."
 
 [[checks]]
 id = "python_04_eight_steps"
-kind = "stdout_contains"
-expected = "Шаг 7"
-success = "Цикл вывел восьмой шаг с номером 7."
+kind = "steps"
+foundation_cases = [
+  { label = "8 шагов", stdin = "8\n", start = 0, stop = 8 },
+  { label = "3 шага", stdin = "3\n", start = 0, stop = 3 },
+  { label = "нет шагов", stdin = "0\n", start = 0, stop = 0 },
+]
+success = "Количество строк меняется вместе с числом шагов. Для нуля нет вывода."
 
 [[checks]]
 id = "python_05_double"
 kind = "function_returns"
 name = "double"
-calls = [{ args = [12], expected = 24 }, { args = [-3], expected = -6 }, { args = [0], expected = 0 }]
-success = "Функция верно удваивает положительное, отрицательное и нулевое значения."
+quiet = true
+demo = 12
+demo_output = "24"
+calls = [{ args = [12], expected = 24 }, { args = [-3], expected = -6 }, { args = [0], expected = 0 }, { args = [12], expected = 24 }]
+success = "Функция возвращает удвоенное число без побочной печати. Основная программа показала 24."
 
 [[checks]]
 id = "python_06_inventory"
-kind = "global_list_contains"
-variable = "items"
-contains = "компас"
-success = "Список items содержит добавленный предмет «компас»."
+kind = "inventory"
+globals = ["items"]
+items = ["ключ", "карта", "фонарик", "компас"]
+success = "Все четыре предмета сохранены по порядку и выведены по одному на строке."
 
 [[checks]]
 id = "lesson_01_symbol"
@@ -61,81 +76,103 @@ success = "Все стороны и углы рамки нарисованы в 
 
 [[checks]]
 id = "lesson_03_guess"
-kind = "text_contains"
-input = "50\n"
-expected = "Попыток: 1"
-success = "Клавиатурный ввод принят, число попыток показано на экране."
+kind = "guess"
+foundation_cases = [
+  { label = "первая догадка 50", random_seed = 0, input = "50\n", attempts = 1 },
+  { label = "30, затем 50", random_seed = 0, input = "30\n50\n", attempts = 2 },
+]
+success = "Для одного и двух ходов совпали число прочитанных строк и счётчик догадок."
 
 [[checks]]
 id = "lesson_04_pixel"
 kind = "pixel"
 x = 10
-y = 10
+y = 12
 color = 11
-success = "В точке (10, 10) записан зелёный пиксель."
+keep_drawing = [320, 240]
+success = "Пиксель (10, 12) зелёный, соседний фон, красная точка и образцы линии сохранились."
 
 [[checks]]
 id = "lesson_05_palette"
-kind = "palette_rgb"
+kind = "device"
+device = "palette"
 index = 12
 rgb = [20, 180, 240]
-success = "Палитра цвета 12 содержит заданные значения RGB."
+indices = [12, 8, 12]
+success = "Три пикселя сохранили свои индексы. Изменилась только выбранная запись палитры."
 
 [[checks]]
 id = "lesson_06_pixel_address"
 kind = "function_returns"
 name = "pixel_address"
-calls = [{ args = [0, 0, 160], expected = 0 }, { args = [10, 20, 320], expected = 6410 }, { args = [159, 119, 160], expected = 19199 }]
-success = "Функция вычисляет адрес пикселя для разных ширин."
+device = "points"
+pixels = [[10, 10, 8], [11, 10, 9], [12, 10, 10]]
+result_type = "int"
+calls = [{ args = [0, 1, 160], expected = 160 }, { args = [1, 0, 160], expected = 1 }, { args = [0, 0, 160], expected = 0 }, { args = [10, 20, 320], expected = 6410 }, { args = [159, 119, 160], expected = 19199 }]
+success = "Смещения верны, на экране три точки нужных цветов."
 
 [[checks]]
 id = "lesson_07_diagonal"
-kind = "pixel_set"
+kind = "device"
+device = "line"
 pixels = [[10, 10, 8], [11, 11, 8], [12, 11, 8], [13, 12, 8], [14, 12, 8]]
 success = "Проверочные точки диагонального отрезка совпали."
 
 [[checks]]
 id = "lesson_08_sprite"
-kind = "pixel_set"
-pixels = [[21, 20, 11], [20, 21, 11], [21, 21, 11], [22, 21, 11]]
-empty_pixels = [[20, 20], [22, 20], [21, 22]]
-success = "Спрайт содержит нужные цветные клетки."
+kind = "device"
+device = "sprite"
+color = 11
+success = "Проверены все шесть точек и три просвета спрайта."
 
 [[checks]]
 id = "lesson_09_motion"
-kind = "pixel_frames"
-capture_frames = [2, 31, 61]
+kind = "device"
+device = "motion"
+steps = 60
+speed = 1
+color = 10
 max_frames = 120
 frames = [{ frame = 2, x = 10, y = 20, color = 10 }, { frame = 31, x = 39, y = 20, color = 10, empty_pixels = [[38, 20]] }, { frame = 61, x = 69, y = 20, color = 10, empty_pixels = [[68, 20]] }]
 success = "Положение точки воспроизводимо меняется от кадра к кадру."
 
 [[checks]]
 id = "lesson_10_page_flip"
-kind = "pixel_frames"
-capture_frames = [2, 3]
+kind = "device"
+device = "pages"
 max_frames = 120
 frames = [{ frame = 2, page = 0, x = 20, y = 20, color = 8 }, { frame = 3, page = 1, x = 20, y = 20, color = 12 }]
 success = "На двух контрольных кадрах показаны разные страницы."
 
 [[checks]]
 id = "lesson_11_space"
-kind = "text_contains"
-key_events = [{ code = 32, pressed = true }]
+kind = "device"
+device = "keyboard"
 expected = "Прыжок!"
-success = "Событие пробела обработано и выведено на экран."
+key_cases = [
+  { label = "нажатие пробела", code = 32, pressed = true, show = true },
+  { label = "нажатие клавиши A", code = 65, pressed = true, show = false },
+  { label = "отпускание пробела", code = 32, pressed = false, show = false },
+  { label = "нет событий клавиатуры", show = false },
+]
+max_frames = 10
+accept_frame_limit = true
+success = "Сообщение «Прыжок!» появляется только при нажатии пробела."
 
 [[checks]]
 id = "lesson_12_mouse_pixel"
-kind = "pixel"
-mouse_events = [{ action = "move", x = 12, y = 20, inside = true }, { action = "button", button = 1, pressed = true }]
-x = 12
-y = 20
+kind = "device"
+device = "mouse"
+max_frames = 12
+accept_frame_limit = true
 color = 12
-success = "Синий пиксель нарисован под указателем при нажатой кнопке."
+background = 0
+success = "Кисть реагирует на кнопки внутри экрана и сохраняет нарисованную линию."
 
 [[checks]]
 id = "lesson_13_sine"
-kind = "sound_register"
+kind = "device"
+device = "sound"
 channel = 0
 frequency = 660
 wave = 3
@@ -144,13 +181,14 @@ success = "Канал 0 настроен на 660 Гц, SINE и 200 мс."
 
 [[checks]]
 id = "lesson_14_game_state"
-kind = "pixel_set"
-pixels = [[20, 20, 11], [19, 20, 11], [18, 20, 11], [50, 30, 8]]
-success = "На игровом поле есть змейка и цель."
+kind = "device"
+device = "scene"
+success = "Начальная сцена готова. Теперь оживите игру с помощью стрелок."
 
 [[checks]]
 id = "lesson_15_glyph"
-kind = "font_bytes"
+kind = "device"
+device = "font"
 glyph = 65
 row = 0
 value = 124
@@ -168,9 +206,8 @@ id = "lesson_17_project"
 kind = "project_review"
 accept_frame_limit = true
 max_frames = 120
-minimum_script_bytes = 40
-headings = ["Как играть", "Что происходит в памяти", "Моё изменение"]
-success = "Проект запустился и содержит самооценку. Попросите партнёра или преподавателя проверить правила и код."
+minimum_section_characters = 12
+success = "Запуск, изображение и структура записки проверены. Покажите игру и проверьте её правила по списку самооценки."
 
 [[checks]]
 id = "lab_01_line"
@@ -180,6 +217,11 @@ calls = [
   { args = [0, 0, 3, 2], expected = [[0, 0], [1, 1], [2, 1], [3, 2]] },
   { args = [3, 2, 0, 0], expected = [[3, 2], [2, 1], [1, 1], [0, 0]] },
   { args = [2, 4, 5, 4], expected = [[2, 4], [3, 4], [4, 4], [5, 4]] },
+  { args = [2, 1, 2, 3], expected = [[2, 1], [2, 2], [2, 3]] },
+  { args = [2, 3, 2, 1], expected = [[2, 3], [2, 2], [2, 1]] },
+  { args = [2, 2, 2, 2], expected = [[2, 2]] },
+  { args = [3, 0, 1, 4], expected = [[3, 0], [2, 1], [2, 2], [1, 3], [1, 4]] },
+  { args = [1, 4, 3, 0], expected = [[1, 4], [2, 3], [2, 2], [3, 1], [3, 0]] },
 ]
 success = "Алгоритм верно проходит контрольные отрезки в обоих направлениях."
 
@@ -187,9 +229,14 @@ success = "Алгоритм верно проходит контрольные �
 id = "lab_02_ring_buffer"
 kind = "function_returns"
 name = "ring_trace"
+preserve_inputs = true
 calls = [
+  { args = [[7, 8, 11], 2], expected = [[true, true, false, true], [7, 8, 11], true] },
+  { args = [[0, 1, 0, 2, 3, 4], 2], expected = [[true, true, false, true, false, true, false, true, false, true], [0, 1, 0, 2, 3, 4], true] },
   { args = [[4, 9, 12], 2], expected = [[true, true, false, true], [4, 9, 12], true] },
   { args = [[8], 2], expected = [[true], [8], true] },
+  { args = [[], 2], expected = [[], [], true] },
+  { args = [[1, 2, 3], 1], expected = [[true, false, true, false, true], [1, 2, 3], true] },
 ]
 success = "Буфер сохраняет порядок, использует освободившуюся ячейку и сообщает о пустой очереди."
 
@@ -197,20 +244,43 @@ success = "Буфер сохраняет порядок, использует о
 id = "lab_03_rle"
 kind = "function_returns"
 name = "round_trip"
+preserve_inputs = true
 calls = [
   { args = [[0, 0, 0, 3, 3, 7]], expected = [[3, 0, 2, 3, 1, 7], [0, 0, 0, 3, 3, 7]] },
   { args = [[]], expected = [[], []] },
 ]
 success = "RLE записывает длины серий и полностью восстанавливает входные данные."
 
+[[checks.functions]]
+name = "encode_runs"
+preserve_inputs = true
+calls = [
+  { args = [[]], expected = [] },
+  { args = [[1, 0, 1, 0]], expected = [1, 1, 1, 0, 1, 1, 1, 0] },
+  { args = [[7, 7, 7, 2, 2]], expected = [3, 7, 2, 2] },
+]
+
+[[checks.functions]]
+name = "decode_runs"
+preserve_inputs = true
+calls = [
+  { args = [[2, 7, 1, 0]], expected = [7, 7, 0] },
+  { args = [[3, 6, 2, 6]], expected = [6, 6, 6, 6, 6] },
+  { args = [[]], expected = [] },
+]
+
 [[checks]]
 id = "lab_04_time_step"
 kind = "function_returns"
 name = "distance_after_frames"
+result_type = "number"
 calls = [
+  { args = [7, 0, 60], expected = 0 },
+  { args = [5, 3, 4], expected = 3.75 },
   { args = [120, 30, 30], expected = 120 },
   { args = [120, 60, 60], expected = 120 },
   { args = [120, 120, 120], expected = 120 },
+  { args = [90, 15, 30], expected = 45 },
 ]
 success = "Дистанция не зависит от числа кадров в секунду."
 
@@ -219,6 +289,9 @@ id = "lab_05_pcm"
 kind = "function_returns"
 name = "make_samples"
 calls = [
+  { args = [1, 4, 4], expected = [0, 127, 0, -127] },
+  { args = [2, 8, 5], expected = [0, 127, 0, -127, 0] },
+  { args = [1, 4, 0], expected = [] },
   { args = [1, 8, 8], expected = [0, 90, 127, 90, 0, -90, -127, -90] },
   { args = [0, 8, 4], expected = [0, 0, 0, 0] },
 ]
@@ -228,7 +301,13 @@ success = "Сэмплы повторяют заданный период и ог
 id = "lab_06_vm"
 kind = "function_returns"
 name = "run"
+preserve_inputs = true
 calls = [
+  { args = [[['HALT'], ['STORE', 0]], [42]], expected = { acc = 0, memory = [42], pc = 1, halted = true } },
+  { args = [[['LOAD', 0], ['JMP', 3], ['STORE', 1], ['HALT']], [7, 8]], expected = { acc = 7, memory = [7, 8], pc = 4, halted = true } },
+  { args = [[['LOAD', 0], ['JZ', 4], ['ADD', 1], ['STORE', 2], ['HALT']], [255, 1, 0]], expected = { acc = 256, memory = [255, 1, 256], pc = 5, halted = true } },
+  { args = [[['JMP', 0]], [7]], expected = { acc = 0, memory = [7], pc = 0, halted = false } },
+  { args = [[['LOAD', 0], ['ADD', 1], ['STORE', 0], ['JMP', 0]], [0, 1]], expected = { acc = 25, memory = [25, 1], pc = 0, halted = false } },
   { args = [[['LOAD', 0], ['ADD', 1], ['STORE', 2], ['HALT']], [7, 5, 0]], expected = { acc = 12, memory = [7, 5, 12], pc = 4, halted = true } },
   { args = [[['LOAD', 0], ['JZ', 4], ['ADD', 1], ['STORE', 2], ['HALT']], [0, 5, 0]], expected = { acc = 0, memory = [0, 5, 0], pc = 5, halted = true } },
 ]
@@ -242,39 +321,56 @@ success = "Вы изменили программу и проверили её �
 
 [[checks]]
 id = "python_02_result_transfer"
-kind = "global_product"
-left = "price"
-right = "count"
-result = "total"
-expected = 42
-success = "Переменные и вычисление сработали на новом результате."
+kind = "receipt"
+globals = ["price", "count", "total"]
+foundation_cases = [
+  { label = "цена 6, количество 7", stdin = "6\n7\n", price = 6, count = 7 },
+  { label = "цена 3, количество 5", stdin = "3\n5\n", price = 3, count = 5 },
+  { label = "цена 9, количество 0", stdin = "9\n0\n", price = 9, count = 0 },
+]
+success = "Сумма и вывод верны при изменении и цены, и количества."
 
 [[checks]]
 id = "python_03_branch_transfer"
-kind = "stdout_equals"
-stdin = "да\n"
-expected = "Запускаем игру"
-success = "Условие обработало новый проверочный ответ."
+kind = "dialog"
+foundation_cases = [
+  { label = "да", stdin = "да\n", reply = "Запускаем игру" },
+  { label = "нет", stdin = "нет\n", reply = "Выход" },
+  { label = "может быть", stdin = "может быть\n", reply = "Повторите ответ" },
+  { label = "пустой ответ", stdin = "\n", reply = "Повторите ответ" },
+]
+success = "Игра запускается только по согласию. Отказ и неизвестный ответ распознаны."
 
 [[checks]]
 id = "python_04_eight_steps_transfer"
-kind = "stdout_equals"
-expected = "Шаг 3\nШаг 4\nШаг 5"
-success = "Цикл вывел только заданный новый диапазон."
+kind = "steps"
+foundation_cases = [
+  { label = "от 3 до 6 без 6", stdin = "3\n6\n", start = 3, stop = 6 },
+  { label = "от 1 до 5 без 5", stdin = "1\n5\n", start = 1, stop = 5 },
+  { label = "границы равны", stdin = "4\n4\n", start = 4, stop = 4 },
+]
+success = "Шаги выведены для разных границ, в том числе для пустого диапазона."
 
 [[checks]]
 id = "python_05_triple_transfer"
 kind = "function_returns"
 name = "triple"
-calls = [{ args = [7], expected = 21 }, { args = [-5], expected = -15 }, { args = [0], expected = 0 }]
-success = "Функция triple верно утраивает положительное, отрицательное и нулевое значения."
+quiet = true
+calls = [{ args = [7], expected = 21 }, { args = [-5], expected = -15 }, { args = [0], expected = 0 }, { args = [-5], expected = -15 }]
+success = "Функция triple возвращает утроенное число без побочной печати."
 
 [[checks]]
 id = "python_06_inventory_transfer"
-kind = "global_list_contains"
-variable = "items"
-contains = "фонарь"
-success = "Список расширен новым предметом."
+kind = "function_returns"
+globals = ["items"]
+items = ["ключ", "карта", "фонарик", "компас", "фонарь"]
+name = "show"
+calls = [
+  { args = [["книга", "мяч"]], output = "книга\nмяч\n", preserve_inputs = true },
+  { args = [[]], output = "", preserve_inputs = true },
+  { args = [["карта", "компас", "ключ"]], output = "карта\nкомпас\nключ\n", preserve_inputs = true },
+]
+success = "Список расширен, предметы напечатаны по порядку. Функция show справилась и с другими списками."
 
 [[checks]]
 id = "lesson_01_symbol_transfer"
@@ -288,19 +384,23 @@ success = "Новый символ и цвет записаны в выбран�
 [[checks]]
 id = "lesson_02_frame_transfer"
 kind = "text_frame"
-col = 5
-row = 3
-width = 8
-height = 6
-success = "Рамка построена при новых координатах и размерах."
+foundation_cases = [
+  { label = "рисунок при запуске", col = 5, row = 3, width = 8, height = 6 },
+  { label = "вызов frame для рамки 8×6", call_frame = true, col = 5, row = 3, width = 8, height = 6 },
+  { label = "вызов frame для рамки 2×2", call_frame = true, col = 2, row = 1, width = 2, height = 2 },
+]
+success = "Функция frame рисует рамки двух размеров и сохраняет соседний знак."
 
 [[checks]]
 id = "lesson_03_guess_transfer"
-kind = "text_contains"
-random_seed = 108
-input = "10\n17\n"
-expected = "Попыток: 2"
-success = "Игра корректно обработала две попытки ввода и вывела их число."
+kind = "guess"
+foundation_cases = [
+  { label = "10, затем 17", random_seed = 108, input = "10\n17\n", attempts = 2 },
+  { label = "пустая строка, кот, 10, 17", random_seed = 108, input = "\nкот\n10\n17\n", attempts = 2 },
+  { label = "первая догадка 50", random_seed = 0, input = "50\n", attempts = 1 },
+  { label = "60, 40, 50", random_seed = 0, input = "60\n40\n50\n", attempts = 3 },
+]
+success = "Число попыток совпадает с числом числовых догадок. После победы игра перестаёт читать ввод."
 
 [[checks]]
 id = "lesson_04_pixel_transfer"
@@ -308,80 +408,106 @@ kind = "pixel"
 x = 25
 y = 19
 color = 8
-success = "Пиксель записан в новой точке и новым цветом."
+keep_drawing = [256, 240]
+success = "Пиксель (25, 19) красный. При новой ширине экрана сохранены центр, линия и соседний фон."
 
 [[checks]]
 id = "lesson_05_palette_transfer"
-kind = "palette_rgb"
+kind = "device"
+device = "palette"
 index = 5
 rgb = [240, 80, 40]
-success = "Новый индекс палитры получил заданный цвет RGB."
+indices = [5, 11, 5]
+success = "Три пикселя сохранили свои индексы. Изменилась только выбранная запись палитры."
 
 [[checks]]
 id = "lesson_06_bounds_transfer"
 kind = "function_returns"
 name = "in_bounds"
+result_type = "bool"
 calls = [
+  { args = [0, -1, 160, 120], expected = false },
+  { args = [160, 0, 160, 120], expected = false },
+  { args = [159, 119, 160, 120], expected = true },
+  { args = [0, 120, 160, 120], expected = false },
+  { args = [322, 1, 640, 480], expected = true },
   { args = [0, 0, 320, 240], expected = true },
   { args = [319, 239, 320, 240], expected = true },
   { args = [320, 10, 320, 240], expected = false },
   { args = [-1, 10, 320, 240], expected = false },
   { args = [10, 240, 320, 240], expected = false },
 ]
-success = "Функция in_bounds верно проверяет все границы экрана."
+success = "Для проверенных координат in_bounds верно определила, находится ли точка на экране."
 
 [[checks]]
 id = "lesson_07_diagonal_transfer"
-kind = "pixel_set"
-pixels = [[4, 5, 8], [5, 6, 8], [6, 6, 8], [7, 7, 8], [8, 7, 8]]
-success = "Отрезок проведён между новыми концами."
+kind = "device"
+device = "line"
+pixels = [[8, 5, 8], [8, 6, 8], [7, 7, 8], [7, 8, 8], [6, 9, 8], [6, 10, 8]]
+circle = [100, 60, 20, 10]
+success = "У крутого отрезка сохранён фон, у окружности проверены крайние точки и центр."
 
 [[checks]]
 id = "lesson_08_sprite_transfer"
-kind = "pixel_set"
-pixels = [[31, 40, 12], [30, 41, 12], [31, 41, 12], [32, 41, 12]]
-empty_pixels = [[30, 40], [32, 40], [31, 42]]
-success = "Спрайт перенесён в новую точку и перекрашен."
+kind = "device"
+device = "sprite"
+color = 12
+success = "Проверены все шесть точек и три просвета спрайта у правого края."
 
 [[checks]]
 id = "lesson_09_motion_transfer"
-kind = "pixel_frames"
-capture_frames = [5, 20, 45]
+kind = "device"
+device = "motion"
+steps = 60
+speed = 2
+color = 11
 max_frames = 120
 frames = [
   { frame = 5, x = 16, y = 20, color = 11 },
   { frame = 20, x = 46, y = 20, color = 11, empty_pixels = [[44, 20]] },
+  { frame = 22, x = 50, y = 20, color = 11 },
   { frame = 45, x = 96, y = 20, color = 11, empty_pixels = [[94, 20]] },
 ]
 success = "Зелёная точка уверенно движется с удвоенной скоростью и очищает след."
 
 [[checks]]
 id = "lesson_10_page_flip_transfer"
-kind = "pixel_frames"
-capture_frames = [4, 5]
+kind = "device"
+device = "pages"
 max_frames = 120
-frames = [{ frame = 4, page = 0, x = 25, y = 22, color = 11 }, { frame = 5, page = 1, x = 25, y = 22, color = 10 }]
+frames = [{ frame = 2, page = 0, x = 25, y = 22, color = 11 }, { frame = 3, page = 1, x = 25, y = 22, color = 10 }, { frame = 4, page = 0, x = 25, y = 22, color = 11 }, { frame = 5, page = 1, x = 25, y = 22, color = 10 }]
 success = "Новые контрольные кадры показывают ожидаемые страницы и цвета."
 
 [[checks]]
 id = "lesson_11_space_transfer"
-kind = "text_contains"
-key_events = [{ code = 65, pressed = true }]
-expected = "Выбран левый ход"
-success = "Новое событие клавиатуры обработано программой."
+kind = "device"
+device = "keyboard"
+expected = "Шаг вправо"
+key_cases = [
+  { label = "нажатие клавиши D", code = 68, pressed = true, show = true },
+  { label = "нажатие пробела", code = 32, pressed = true, show = false },
+  { label = "отпускание клавиши D", code = 68, pressed = false, show = false },
+  { label = "нет событий клавиатуры", show = false },
+]
+max_frames = 10
+accept_frame_limit = true
+success = "Сообщение «Шаг вправо» появляется только при нажатии клавиши D."
 
 [[checks]]
 id = "lesson_12_mouse_pixel_transfer"
-kind = "pixel"
-mouse_events = [{ action = "move", x = 40, y = 30, inside = true }, { action = "button", button = 1, pressed = true }]
-x = 40
-y = 30
+kind = "device"
+device = "mouse"
+max_frames = 12
+accept_frame_limit = true
 color = 8
-success = "Клик мышью рисует в новом месте другим цветом."
+right = 10
+background = 1
+success = "Кисть реагирует на кнопки внутри экрана и сохраняет нарисованную линию."
 
 [[checks]]
 id = "lesson_13_sine_transfer"
-kind = "sound_register"
+kind = "device"
+device = "sound"
 channel = 1
 frequency = 440
 wave = 3
@@ -390,30 +516,46 @@ success = "Звуковой канал настроен с новыми пара
 
 [[checks]]
 id = "lesson_14_game_state_transfer"
-kind = "pixel_set"
-pixels = [[60, 40, 12], [59, 40, 12], [58, 40, 12], [70, 50, 8]]
-success = "Игровое состояние нарисовано в новом месте."
+kind = "device"
+device = "game"
+max_frames = 52
+accept_frame_limit = true
+success = "Змейка растёт, меняет направление, останавливается у стены и начинает заново."
 
 [[checks]]
 id = "lesson_15_glyph_transfer"
-kind = "font_bytes"
+kind = "device"
+device = "font"
 glyph = 66
 row = 4
-value = 56
-success = "Байт записан в новую строку другого глифа."
+value = 134
+success = "У B изменена только выбранная строка. Обе A остались прежними."
 
 [[checks]]
 id = "lesson_16_record_transfer"
-kind = "disk_text"
-name = "best.txt"
-expected = "лучший=300"
-success = "Новый результат сохранён на виртуальный диск."
+kind = "record_runs"
+name = "score.txt"
+max_frames = 120
+cases = [
+  { label = "первый запуск, счёт 7", score = 7, expected = 7 },
+  { label = "после 7 набрали 1", score = 1, resume = true, expected = 7 },
+  { label = "после 7 набрали 9", score = 9, resume = true, expected = 9 },
+  { label = "повреждённая строка и счёт 2", score = 2, before = "7?", expected = 2 },
+  { label = "пустой файл и счёт 4", score = 4, before = "", expected = 4 },
+  { label = "рекорд 15 и счёт 5", score = 5, before = "15\n", expected = 15 },
+]
+success = "Рекорд сохраняется между играми, растёт с лучшим результатом и восстанавливается после ошибки."
 
 [[checks]]
 id = "lab_01_line_transfer"
 kind = "function_returns"
 name = "clipped_line"
 calls = [
+  { args = [2, -1, 2, 4, 4, 3], expected = [[2, 0], [2, 1], [2, 2]] },
+  { args = [2, 4, 2, -1, 4, 3], expected = [[2, 2], [2, 1], [2, 0]] },
+  { args = [0, 0, 0, 0, 4, 3], expected = [[0, 0]] },
+  { args = [-4, 2, -1, 1, 4, 3], expected = [] },
+  { args = [3, -1, 1, 3, 4, 3], expected = [[2, 0], [2, 1], [1, 2]] },
   { args = [-2, 1, 2, 1, 5, 5], expected = [[0, 1], [1, 1], [2, 1]] },
   { args = [2, 2, 5, 5, 4, 4], expected = [[2, 2], [3, 3]] },
 ]
@@ -423,48 +565,98 @@ success = "Алгоритм верно строит отрезок и отсек
 id = "lab_02_ring_buffer_transfer"
 kind = "function_returns"
 name = "ring_overwrite_trace"
+preserve_inputs = true
 calls = [
+  { args = [[], 1], expected = [] },
+  { args = [[0, 2, 4], 1], expected = [4] },
+  { args = [[1, 2, 3, 4, 5], 2], expected = [4, 5] },
   { args = [[7, 1, 4, 9], 3], expected = [1, 4, 9] },
   { args = [[10, 20, 30, 40, 50], 2], expected = [40, 50] },
 ]
 success = "Кольцевой буфер с перезаписью корректно вытесняет самые старые элементы."
 
+[[checks.functions]]
+name = "ring_state"
+preserve_inputs = true
+calls = [
+  { args = [[], 2], expected = [0, [-1, -1], [], []] },
+  { args = [[7, 8, -1], 2], expected = [1, [-1, 8], [8], [7]] },
+  { args = [[7, 8, -1, 11], 2], expected = [1, [11, 8], [8, 11], [7]] },
+  { args = [[7, 8, 11], 2], expected = [1, [11, 8], [8, 11], []] },
+  { args = [[-1, 4, 5, -1, 9], 1], expected = [0, [9], [9], [-1, 5]] },
+  { args = [[1, 2, 3, 4, 5, -1, 6, -1], 2], expected = [1, [-1, 6], [6], [4, 5]] },
+]
+
 [[checks]]
 id = "lab_03_rle_transfer"
 kind = "function_returns"
 name = "encode_limited"
+preserve_inputs = true
 calls = [
+  { repeated_arg = [255, 7], args = [255], expected = [255, 7] },
+  { repeated_arg = [256, 7], args = [255], expected = [255, 7, 1, 7] },
+  { args = [[0, 1, 0, 1], 1], expected = [1, 0, 1, 1, 1, 0, 1, 1] },
   { args = [[5, 5, 5, 5, 5, 2, 2], 3], expected = [3, 5, 2, 5, 2, 2] },
   { args = [[9, 9, 9, 9], 2], expected = [2, 9, 2, 9] },
   { args = [[], 3], expected = [] },
 ]
 success = "RLE корректно разбивает длинные серии по ограничению max_run."
 
+[[checks.functions]]
+name = "decode_runs"
+preserve_inputs = true
+calls = [
+  { args = [[1, 0, 3, 2, 2, 2]], expected = [0, 2, 2, 2, 2, 2] },
+  { args = [[]], expected = [] },
+]
+
 [[checks]]
 id = "lab_04_time_step_transfer"
 kind = "function_returns"
-name = "simulate_steps"
+name = "accumulate_steps"
+preserve_inputs = true
 calls = [
-  { args = [60, 0.25, 1.0], expected = [4, 60.0] },
-  { args = [100, 0.1, 0.35], expected = [3, 30.0] },
+  { args = [[60, 60, 80], 100], expected = [[0, 60], [1, 20], [2, 0]], item = "кадр" },
+  { args = [[200], 100], expected = [[2, 0]], item = "кадр" },
+  { args = [[60, 0, 140], 100], expected = [[0, 60], [0, 60], [2, 0]], item = "кадр" },
+  { args = [[25, 200, 15], 40], expected = [[0, 25], [5, 25], [6, 0]], item = "кадр" },
+  { args = [[], 50], expected = [] },
 ]
-success = "Фиксированный шаг моделирования dt воспроизводимо вычисляет число шагов и позицию."
+success = "Все кадры учтены. Остаток времени переходит к следующему кадру."
 
 [[checks]]
 id = "lab_05_pcm_transfer"
 kind = "function_returns"
 name = "mix_waves"
 calls = [
+  { args = [1, 2, 8, 8], expected = [0, 108, 64, -18, 0, 18, -64, -108] },
+  { args = [2, 1, 8, 8], expected = [0, 108, 64, -18, 0, 18, -64, -108] },
+  { args = [0, 1, 4, 4], expected = [0, 64, 0, -64] },
   { args = [1, 1, 8, 8], expected = [0, 90, 127, 90, 0, -90, -127, -90] },
   { args = [1, 0, 8, 4], expected = [0, 45, 64, 45] },
 ]
 success = "Смешивание двух сигналов PCM работает корректно в пределах [-127, 127]."
 
+[[checks.functions]]
+name = "pcm_bytes"
+result_type = "bytes"
+preserve_inputs = true
+calls = [
+  { args = [[-64, 0, 64]], expected = [64, 128, 192] },
+  { args = [[0, 0, 0]], expected = [128, 128, 128] },
+  { args = [[-127, 127]], expected = [1, 255] },
+]
+
 [[checks]]
 id = "lab_06_vm_transfer"
 kind = "function_returns"
 name = "run"
+preserve_inputs = true
 calls = [
+  { args = [[['LOAD', 0], ['SUB', 1], ['STORE', 0], ['JZ', 5], ['JMP', 0], ['HALT']], [3, 1]], expected = { acc = 0, memory = [0, 1], pc = 6, halted = true } },
+  { args = [[['LOAD', 0], ['SUB', 1], ['STORE', 0], ['JMP', 0]], [0, 2]], expected = { acc = -50, memory = [-50, 2], pc = 0, halted = false } },
+  { args = [[['HALT'], ['SUB', 0]], [9]], expected = { acc = 0, memory = [9], pc = 1, halted = true } },
+  { args = [[['LOAD', 0], ['ADD', 1], ['SUB', 2], ['STORE', 2], ['HALT']], [4, 3, 9]], expected = { acc = -2, memory = [4, 3, -2], pc = 5, halted = true } },
   { args = [[['LOAD', 0], ['SUB', 1], ['STORE', 2], ['HALT']], [15, 6, 0]], expected = { acc = 9, memory = [15, 6, 9], pc = 4, halted = true } },
   { args = [[['LOAD', 0], ['SUB', 1], ['JZ', 4], ['STORE', 2], ['HALT']], [5, 5, 99]], expected = { acc = 0, memory = [5, 5, 99], pc = 5, halted = true } },
 ]

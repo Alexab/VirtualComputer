@@ -1,4 +1,4 @@
-answer = input("Введите да или нет: ")
+answer = input("Введите да, может быть или нет: ")
 if answer == "да":
     print("Продолжаем")
 else:

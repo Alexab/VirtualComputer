@@ -1,17 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 210" width="720" height="210" role="img" aria-label="Кольцевой буфер фиксированной вместимости">
-<title>Кольцевой буфер фиксированной вместимости</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 210" width="720" height="210" role="img" aria-label="Кольцевой буфер. head указывает, откуда читать">
+<title>Кольцевой буфер. head указывает, откуда читать</title>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1768b2"/></marker><marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#526071"/></marker></defs>
 <rect x="1" y="1" width="718" height="208" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
 <style>text{font-family:"Segoe UI",system-ui,sans-serif;fill:#1e293b} .mono{font-family:Consolas,"Cascadia Mono",monospace} .muted{fill:#526071} .title{font-size:15px;font-weight:700} .sub{font-size:12px;fill:#526071} .lbl{font-size:13px;font-weight:600} .sm{font-size:11.5px}</style>
-<text x="24" y="34" class="title">Кольцевой буфер: индекс записи = (head + size) % capacity</text>
-<rect x="44" y="74" width="168" height="66" rx="8" fill="#e0f2fe" stroke="#1768b2" stroke-width="1.5"/>
-<text x="128.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[0] 12</text>
-<text x="128.0" y="121.0" text-anchor="middle" class="sub">записано по кругу</text>
-<rect x="234" y="74" width="168" height="66" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
-<text x="318.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[1] 9 (head)</text>
-<text x="318.0" y="121.0" text-anchor="middle" class="sub">следующий pop()</text>
-<rect x="424" y="74" width="168" height="66" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-<text x="508.0" y="103.0" text-anchor="middle" class="lbl" style="fill:#1e293b">[2] пусто</text>
-<text x="508.0" y="121.0" text-anchor="middle" class="sub">свободно</text>
-<text x="44" y="180" class="sm">После pop() элемента из ячейки [0] она снова становится доступной — сдвигать весь массив не нужно.</text>
+<text x="24" y="34" class="title">Очередь из двух ячеек. Куда поместится 12?</text>
+<text x="126" y="63" text-anchor="middle" class="lbl">Записали 4 и 9</text>
+<rect x="26" y="78" width="94" height="60" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="73.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">4</text>
+<text x="73.0" y="122.0" text-anchor="middle" class="sub">ячейка 0</text>
+<rect x="130" y="78" width="94" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="177.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">9</text>
+<text x="177.0" y="122.0" text-anchor="middle" class="sub">ячейка 1</text>
+<text x="126" y="160" text-anchor="middle" class="lbl mono">head = 0</text>
+<text x="126" y="183" text-anchor="middle" class="sub">Нет места для 12</text>
+<text x="358" y="63" text-anchor="middle" class="lbl">Прочитали 4</text>
+<rect x="258" y="78" width="94" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="305.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">пусто</text>
+<text x="305.0" y="122.0" text-anchor="middle" class="sub">ячейка 0</text>
+<rect x="362" y="78" width="94" height="60" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="409.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">9</text>
+<text x="409.0" y="122.0" text-anchor="middle" class="sub">ячейка 1</text>
+<text x="358" y="160" text-anchor="middle" class="lbl mono">head = 1</text>
+<text x="358" y="183" text-anchor="middle" class="sub">Свободна ячейка 0</text>
+<text x="590" y="63" text-anchor="middle" class="lbl">Повторили запись 12</text>
+<rect x="490" y="78" width="94" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="537.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">12</text>
+<text x="537.0" y="122.0" text-anchor="middle" class="sub">ячейка 0</text>
+<rect x="594" y="78" width="94" height="60" rx="8" fill="#dcfce7" stroke="#157347" stroke-width="1.5"/>
+<text x="641.0" y="104.0" text-anchor="middle" class="lbl" style="fill:#1e293b">9</text>
+<text x="641.0" y="122.0" text-anchor="middle" class="sub">ячейка 1</text>
+<text x="590" y="160" text-anchor="middle" class="lbl mono">head = 1</text>
+<text x="590" y="183" text-anchor="middle" class="sub">Порядок чтения — 9, затем 12</text>
 </svg>

@@ -18,11 +18,11 @@
 <text x="242" y="84" text-anchor="middle" class="sm mono">5,0</text>
 <rect x="34" y="98" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
 <text x="52" y="118" text-anchor="middle" class="sm mono">0,1</text>
-<rect x="72" y="98" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="72" y="98" width="36" height="32" fill="#dcfce7" stroke="#157347"/>
 <text x="90" y="118" text-anchor="middle" class="sm mono">1,1</text>
 <rect x="110" y="98" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
 <text x="128" y="118" text-anchor="middle" class="sm mono">2,1</text>
-<rect x="148" y="98" width="36" height="32" fill="#dcfce7" stroke="#157347"/>
+<rect x="148" y="98" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
 <text x="166" y="118" text-anchor="middle" class="sm mono">3,1</text>
 <rect x="186" y="98" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
 <text x="204" y="118" text-anchor="middle" class="sm mono">4,1</text>
@@ -40,7 +40,7 @@
 <text x="204" y="152" text-anchor="middle" class="sm mono">4,2</text>
 <rect x="224" y="132" width="36" height="32" fill="#ffffff" stroke="#cbd5e1"/>
 <text x="242" y="152" text-anchor="middle" class="sm mono">5,2</text>
-<line x1="272" y1="114" x2="330" y2="114" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/><text x="301.0" y="107.0" text-anchor="middle" class="sm muted">строка за строкой</text>
+<line x1="272" y1="114" x2="330" y2="114" stroke="#1768b2" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="336" y="86" width="37" height="52" rx="4" fill="#e0f2fe" stroke="#cbd5e1"/>
 <text x="354" y="116" text-anchor="middle" class="sm mono">+0</text>
 <rect x="375" y="86" width="37" height="52" rx="4" fill="#e0f2fe" stroke="#cbd5e1"/>
@@ -59,6 +59,6 @@
 <text x="627" y="116" text-anchor="middle" class="sm mono">+7</text>
 <rect x="648" y="86" width="37" height="52" rx="4" fill="#fef3c7" stroke="#cbd5e1"/>
 <text x="666" y="116" text-anchor="middle" class="sm mono">+8</text>
-<text x="336" y="164" class="sm">Сначала все байты строки y=0 (0..W-1), затем строка y=1 (W..2W-1).</text>
-<text x="34" y="200" class="sub">Для экрана 320×240 пиксель (10, 10) лежит по адресу VIDEO0 + 10 * 320 + 10 = VIDEO0 + 3210.</text>
+<text x="336" y="164" class="sm">При W = 6 точка (1, 1) даёт смещение 1 × 6 + 1 = 7.</text>
+<text x="34" y="200" class="sub">Для экрана 320×240 пиксель (10, 12) лежит по адресу VIDEO0 + 12 * 320 + 10 = VIDEO0 + 3850.</text>
 </svg>

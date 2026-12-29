@@ -11,5 +11,5 @@ vc.poke16(addr, ord("Ж"))
 vc.poke(addr + 2, vc.YELLOW)
 vc.poke(addr + 3, vc.DARK_BLUE)
 
-print("В ячейке", hex(vc.VIDEO0), "лежит", vc.peek(vc.VIDEO0))
+print("Младший байт кода", vc.peek(vc.VIDEO0), "Весь код", vc.peek16(vc.VIDEO0))
 # Ваш код здесь

@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import struct
 import zipfile
 import zlib
@@ -87,6 +88,92 @@ def test_import_rejects_future_version_before_writing_files(tmp_path):
     with pytest.raises(ProjectError, match="требует Virtual Computer"):
         portfolio.import_archive(package)
     assert not (root / "projects").exists()
+
+
+def test_read_only_source_and_minimum_version_survive_reexport(tmp_path, monkeypatch):
+    import vcomputer.project_exchange as exchange
+    monkeypatch.setattr(exchange, "__version__", "0.2.0.dev3")
+    store = ProjectPortfolio(tmp_path, tmp_path / ".vcomputer")
+    files = {"main.py": b"raise SystemExit(1)", "lib/map.py": b"pass", "README.md": b"notes"}
+    for bad in ["0.2.0", "0.2.0.dev4", "0.2.0.dev2 junk", "0.1.1\n"]:
+        with pytest.raises(ProjectError, match="Virtual Computer"):
+            store.import_archive(_package(files, minimum_vcomputer=bad))
+    project = store.import_archive(_package(files, minimum_vcomputer="0.1.1"))
+    key = project["id"]
+    assert project["minimum_vcomputer"] == "0.1.1"
+    for name in files:
+        assert store.source(key, name) == files[name].decode()
+    for name in (None, "project.json", "../main.py", "disk/main.py", "nope.py"):
+        with pytest.raises(ProjectError):
+            store.source(key, name)
+    store.update(key, "Другая вывеска")
+    with zipfile.ZipFile(io.BytesIO(store.export(key)[1])) as package:
+        assert json.loads(package.read("manifest.json"))["minimum_vcomputer"] == "0.1.1"
+
+
+def test_export_requires_current_preview_and_preserves_original_files(tmp_path):
+    collection = ProjectPortfolio(tmp_path, tmp_path / ".vcomputer")
+    key = collection.create("Луна", "Вид из окна")["id"]
+    folder = collection.folder(key)
+    asset = folder / "assets" / "note.txt"
+    asset.parent.mkdir()
+    asset.write_bytes(b"first")
+    preview = collection.export_preview(key)
+    assert preview["title"] == "Луна"
+    assert {row["path"] for row in preview["files"] if row["required"]} == {
+        "main.py", "vcomputer.toml", "project.json"}
+    assert {row["path"] for row in preview["files"]} == set(collection.list()[0]["files"])
+    asset.write_bytes(b"other")
+    with pytest.raises(ProjectError, match="изменился"):
+        collection.export(key, fingerprint=preview["fingerprint"])
+    preview = collection.export_preview(key)
+    for bad in (["project.json"], ["main.py"], ["vcomputer.toml"], ["private.txt"], "README.md", [None]):
+        with pytest.raises(ProjectError, match="дополнительных"):
+            collection.export(key, fingerprint=preview["fingerprint"], exclude=bad)
+    _, package = collection.export(key, fingerprint=preview["fingerprint"], exclude=["assets/note.txt"])
+    with zipfile.ZipFile(io.BytesIO(package)) as archive:
+        assert "project/assets/note.txt" not in archive.namelist()
+        assert "assets/note.txt" not in json.loads(archive.read("manifest.json"))["files"]
+    assert asset.read_bytes() == b"other"
+    collection.update(key, "Солнце")
+    with pytest.raises(ProjectError, match="изменился"):
+        collection.export(key, fingerprint=preview["fingerprint"])
+
+
+def test_import_destination_is_inside_the_chosen_workspace(tmp_path):
+    root = tmp_path / "Занятие"
+    collection = ProjectPortfolio(root, root / ".vcomputer")
+    elsewhere = tmp_path / "Мои файлы"
+    elsewhere.mkdir()
+    try:
+        (root / "projects").symlink_to(elsewhere, target_is_directory=True)
+    except OSError:
+        pytest.skip("нет прав на символьные ссылки")
+    _assert_linked_projects_rejected(collection, elsewhere)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="NTFS junction")
+def test_import_destination_rejects_windows_junction(tmp_path):
+    import _winapi
+
+    root = tmp_path / "Занятие"
+    collection = ProjectPortfolio(root, root / ".vcomputer")
+    elsewhere = tmp_path / "Мои файлы"
+    elsewhere.mkdir()
+    link = root / "projects"
+    _winapi.CreateJunction(str(elsewhere), str(link))
+    try:
+        _assert_linked_projects_rejected(collection, elsewhere)
+    finally:
+        link.rmdir()
+
+
+def _assert_linked_projects_rejected(collection, elsewhere):
+    with pytest.raises(ProjectError, match="ссылкой"):
+        collection.import_archive(_package({"main.py": b"pass"}))
+    with pytest.raises(ProjectError, match="ссылкой"):
+        collection.create("Тест")
+    assert not list(elsewhere.iterdir())
 
 
 def test_import_rejects_hash_mismatch_and_windows_unsafe_names(tmp_path):

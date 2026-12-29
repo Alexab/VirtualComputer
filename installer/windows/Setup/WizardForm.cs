@@ -314,7 +314,7 @@ namespace VirtualComputer.Setup
         void PageFolders()
         {
             SetHeader("Папки и ярлыки", "Куда поставить программу и где хранить ваши программы");
-            bool allUsers = s.Options.AllUsers;
+            bool allUsers = s.Options.AllUsers || (s.Report.Existing != null && s.Report.Existing.AllUsers);
             string defDir = s.Options.Dir ?? (s.Report.Existing != null ? s.Report.ExistingDir : InstallPlan.DefaultProgramDir(allUsers));
             int browseW = 96, gap = 8;
             int boxW = (int)Math.Round((BodyWidth - D(browseW + gap)) / scale);
@@ -326,7 +326,8 @@ namespace VirtualComputer.Setup
             bDir.Top = tbDir.Top - D(1);
             bDir.Click += (o, e) => Browse(tbDir);
             var l2 = Below(Para("Ваши программы, примеры и уроки (остаются при удалении Virtual Computer):", 0), tbDir, 14);
-            tbUser = Below(Place(new TextBox { Text = s.Options.UserDir ?? InstallRecord.DefaultUserDir() }, 0, 0, boxW), l2, 4);
+            tbUser = Below(Place(new TextBox { Text = s.Options.UserDir ?? s.Report.Existing?.ResolveUserDir()
+                ?? InstallRecord.DefaultUserDir() }, 0, 0, boxW), l2, 4);
             var bUser = Place(new Button { Text = "Обзор…" }, boxW + gap, 0, browseW);
             bUser.Height = tbUser.Height + D(2);
             bUser.Top = tbUser.Top - D(1);
@@ -364,10 +365,23 @@ namespace VirtualComputer.Setup
                 MessageBox.Show(this, "Укажите полный путь к папке программы.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
-            bool sameAsExisting = s.Report.Existing != null && Engine.SameDirectory(dir, s.Report.ExistingDir);
-            if (!sameAsExisting && Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
+            var selected = Analysis.LoadExisting(dir);
+            if (selected == null && Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
             {
                 MessageBox.Show(this, "Папка " + dir + " не пуста. Выберите пустую или новую папку.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            if (selected != null && !Engine.SameDirectory(dir, s.Report.ExistingDir))
+            {
+                // При выборе другой установленной копии сначала показать её настройки.
+                s.Report.Existing = selected;
+                s.Report.ExistingDir = selected.ProgramDir;
+                chkAllUsers.Checked = selected.AllUsers;
+                tbDir.Text = selected.ProgramDir;
+                if (!selected.AllUsers) tbUser.Text = selected.ResolveUserDir();
+                MessageBox.Show(this, "В выбранной папке найдена версия " + selected.Version +
+                    ". Проверьте папку ваших работ и нажмите «Установить» ещё раз для обновления.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
             plan = new InstallPlan

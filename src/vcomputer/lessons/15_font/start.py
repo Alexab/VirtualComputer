@@ -2,10 +2,12 @@
 
 import vcomputer as vc
 
-glyph = ord("A")
-address = vc.FONT8 + glyph * 8
-for row, bits in enumerate((0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00)):
-    vc.mem[address + row] = bits
-vc.write("Байты глифа A записаны в FONT8.\n")
-vc.write("Перезапусти окно, чтобы увидеть изменённую букву.\n")
+vc.set_font(8)
+vc.text_cursor(False)
+vc.write_at(0, 0, "AAB", vc.WHITE, vc.BLACK)
+vc.vsync(60)
+
+# Измените байт верхней строки. Что произойдёт с обеими буквами A?
+address = vc.FONT8 + ord("A") * 8
+vc.poke(address, 0x81)
 vc.vsync(60)

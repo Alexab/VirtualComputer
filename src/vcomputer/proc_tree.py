@@ -2,9 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import subprocess
+
+logger = logging.getLogger(__name__)
+
+
+def close_worker(process, grace: float) -> None:
+    """Дождаться выхода multiprocessing.Process до закрытия его дескриптора."""
+    process.join(grace)
+    if process.is_alive():
+        process.kill()
+        # На Windows завершение асинхронно. После kill ученический код уже
+        # остановлен, но освобождение ресурсов ОС может занять больше двух секунд.
+        process.join()
+    process.close()
 
 
 class ProcessJob:
@@ -30,8 +44,8 @@ class ProcessJob:
         try:
             import ctypes
             ctypes.windll.kernel32.TerminateJobObject(self._handle, exit_code)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            logger.debug("Не удалось завершить процессы Windows Job Object", exc_info=True)
 
     def close(self) -> None:
         if os.name != "nt" or self._handle is None:
@@ -41,8 +55,8 @@ class ProcessJob:
         try:
             import ctypes
             ctypes.windll.kernel32.CloseHandle(handle)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            logger.debug("Не удалось закрыть Windows Job Object", exc_info=True)
 
 
 def _create_win_job():

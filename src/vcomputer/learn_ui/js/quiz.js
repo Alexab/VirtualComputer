@@ -4,18 +4,38 @@ function storageKey(unitId) {
   return `vcomputer-quiz-${unitId}`;
 }
 
-function loadAnswers(unitId) {
+function loadAnswers(unitId, questions) {
   try {
     const raw = sessionStorage.getItem(storageKey(unitId));
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const saved = JSON.parse(raw);
+    // Условия программного задания и вопросы самопроверки меняются независимо.
+    // Никогда не переносим номер варианта на новый или переставленный вопрос.
+    const restored = {};
+    questions.forEach((question, i) => {
+      const entry = saved?.[question.id];
+      if (entry?.version !== question.version || entry?.prompt !== question.prompt ||
+          typeof entry?.answer !== "string") return;
+      const option = question.options.indexOf(entry.answer);
+      if (option !== -1) restored[i] = option;
+    });
+    return restored;
   } catch (_) {
     return {};
   }
 }
 
-function saveAnswers(unitId, answers) {
+function saveAnswers(unitId, questions, answers) {
   try {
-    sessionStorage.setItem(storageKey(unitId), JSON.stringify(answers));
+    const saved = {};
+    questions.forEach((question, i) => {
+      if (Number.isInteger(answers[i])) saved[question.id] = {
+        version: question.version,
+        prompt: question.prompt,
+        answer: question.options[answers[i]],
+      };
+    });
+    sessionStorage.setItem(storageKey(unitId), JSON.stringify(saved));
   } catch (_) { /* игнорируем, если хранилище ограничено */ }
 }
 
@@ -30,7 +50,7 @@ export function renderQuiz(questions, unitId) {
   panel.hidden = items.length === 0;
   if (!items.length) return;
 
-  const answers = loadAnswers(unitId);
+  const answers = loadAnswers(unitId, items);
 
   function updateScore() {
     let answered = 0;
@@ -72,7 +92,10 @@ export function renderQuiz(questions, unitId) {
         btn.classList.toggle("wrong", idx === optIdx && !isRight);
         btn.setAttribute("aria-pressed", String(idx === optIdx));
       });
-      explain.textContent = (q.explanations && q.explanations[optIdx]) || "";
+      const reason = q.explanations[optIdx].trim();
+      const verdict = isRight ? "Верно. " : "Пока нет. ";
+      explain.textContent = /^(?:Неверно|Верно|Нет|Пока нет)(?:[.!:,]|\s)/iu.test(reason)
+        ? reason : verdict + reason;
       explain.className = `quiz-explanation ${isRight ? "correct" : "wrong"}`;
       explain.hidden = false;
     }
@@ -85,7 +108,7 @@ export function renderQuiz(questions, unitId) {
       btn.setAttribute("aria-pressed", "false");
       btn.addEventListener("click", () => {
         answers[String(qIdx)] = optIdx;
-        saveAnswers(unitId, answers);
+        saveAnswers(unitId, items, answers);
         applySelection(optIdx);
         updateScore();
       });

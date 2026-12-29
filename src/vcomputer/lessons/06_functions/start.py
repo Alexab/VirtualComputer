@@ -7,6 +7,7 @@ vc.gfx.clear(vc.BLACK)
 
 
 def pixel_address(x, y, width):
+    # Исправьте формулу так, чтобы у соседних точек x и x + 1 смещения отличались на 1.
     return x * width + y
 
 

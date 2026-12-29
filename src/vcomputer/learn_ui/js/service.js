@@ -1,12 +1,15 @@
 import { $, escapeText } from "./dom.js";
 import { flushActivityTime, request, sendActivity, state, trackActivityScreen } from "./api.js";
 import { renderHints, renderProgress, renderUnits } from "./catalog.js";
-import { loadCode, saveCode, setCodeLoading } from "./editor.js";
+import { changeAttempt, saveCode, setCodeLoading } from "./editor.js";
+import { projectStatus } from "./project-review.js";
+import { selection } from "./study.js";
 import { loadInspector } from "./inspector.js";
 import { setPortfolioMessage } from "./portfolio.js";
-import { renderDiagnostics, renderErrorTip, renderNextLessonBanner, showFeedback } from "./results.js";
+import { renderDiagnostics, renderErrorTip, renderNextLessonBanner, showCheckProgress, showFeedback } from "./results.js";
 
 let loadUnitHook = null;
+let checking = false;
 
 export function setServiceHooks({ loadUnit }) {
   loadUnitHook = loadUnit;
@@ -34,16 +37,18 @@ export async function openCode() {
 export async function pollRun() {
   try {
     const status = await request("/api/run/status");
-    await loadInspector();
-    $("output").classList.add("visible");
+    await loadInspector(status);
     const outputText = `${status.truncated ? "… начало вывода сокращено после 1 МиБ …\n" : ""}${escapeText(status.output)}${state.inputHistory.length ? `\n${state.inputHistory.join("\n")}` : ""}`
       || "Программа запущена. Графический результат появится в окне Virtual Computer; print() будет показан здесь.";
-    $("output").querySelector("code").textContent = outputText;
+    if (!checking) {
+      $("output").classList.add("visible");
+      $("output").querySelector("code").textContent = outputText;
+    }
     $("portfolio-run-output").classList.toggle("visible", state.view === "portfolio" || Boolean(status.output));
     $("portfolio-run-output").querySelector("code").textContent = outputText;
     $("stop").disabled = !status.running;
     $("portfolio-stop").disabled = !status.running;
-    $("run").disabled = status.running;
+    $("run").disabled = status.running || state.codeLoading || state.routeLoading;
     if (status.running) {
       state.timer = window.setTimeout(pollRun, 400);
     } else {
@@ -65,7 +70,7 @@ export async function pollRun() {
           : `Программа завершилась с кодом ${status.returncode}.`;
       const tone = status.stopped_by_user || status.returncode === 0 ? "success" : "error";
       if (state.view === "portfolio") setPortfolioMessage(message, tone);
-      else {
+      else if (!checking) {
         showFeedback(message, tone);
         renderErrorTip(tone === "error" ? outputText : "");
       }
@@ -125,10 +130,15 @@ export async function checkTask() {
   setCodeLoading(true);
   try {
     if (!await saveCode()) return;
-    await ensureProject();
-    showFeedback("Проверяем сохранённый файл…");
-    renderErrorTip("");
-    const result = await request("/api/check", "POST", { id: state.active, track: state.track });
+    checking = true;
+    const finishWaiting = showCheckProgress();
+    let result;
+    try {
+      result = await request("/api/check", "POST", selection());
+    } finally {
+      finishWaiting();
+    }
+    showFeedback("Проверка завершена. Обновляем урок…");
     const active = state.active;
     const [catalog, progress] = await Promise.all([
       request(`/api/catalog?track=${encodeURIComponent(state.track)}`),
@@ -137,13 +147,21 @@ export async function checkTask() {
     state.units = catalog.units;
     state.progress = progress;
     if (active && state.units.some((unit) => unit.id === active) && loadUnitHook) {
-      await loadUnitHook(active, { focusTitle: false, skipHashUpdate: true });
+      if (!await loadUnitHook(active, { focusTitle: false, skipHashUpdate: true, managedLoading: true })) return;
     }
     $("diagnostics-more").hidden = true;
     renderUnits((id) => loadUnitHook && loadUnitHook(id));
     renderProgress();
-    showFeedback(result.message, result.passed ? "success" : "error");
-    renderNextLessonBanner(state.units, active, result, (id) => loadUnitHook && loadUnitHook(id));
+    const checked = state.units.find((unit) => unit.id === active);
+    const stale = result.passed && (checked?.changed_after_check ||
+      (result.run_id && checked?.verified_run_id !== result.run_id));
+    if (checked?.category === "project" && !stale) projectStatus(result);
+    if (stale) {
+      showFeedback("Проверку прошла предыдущая копия проекта. Проверьте текущую попытку ещё раз.", "warning");
+    } else {
+      showFeedback(result.message, result.passed ? "success" : result.code === 3 ? "warning" : "error");
+    }
+    renderNextLessonBanner(state.units, active, stale ? null : result, (id) => loadUnitHook && loadUnitHook(id));
     if (result.diagnostics && result.diagnostics.length) {
       renderDiagnostics(result);
     } else if (result.details) {
@@ -157,22 +175,8 @@ export async function checkTask() {
   } catch (error) {
     showFeedback(error.message, "error");
   } finally {
+    checking = false;
     setCodeLoading(false);
-  }
-}
-
-export async function newAttempt() {
-  try {
-    if (state.codeDirty && !await saveCode()) return;
-    const result = await request("/api/new-attempt", "POST", { id: state.active, track: state.track });
-    $("project-path").textContent = result.path;
-    state.projectScript = result.script;
-    $("output").classList.remove("visible");
-    renderErrorTip("");
-    await loadCode();
-    showFeedback("Создана новая попытка. Предыдущая работа сохранена.", "success");
-  } catch (error) {
-    showFeedback(error.message, "error");
   }
 }
 
@@ -190,12 +194,20 @@ export async function submitProgramInput(event) {
 }
 
 export async function showHint() {
+  const owner = state.study;
+  if (!owner || state.codeLoading || state.routeLoading || $("hint-button").disabled) return;
+  state.hintLoading = true;
+  $("hint-button").disabled = true;
   try {
-    const result = await request("/api/hint", "POST", { id: state.active, track: state.track });
+    const result = await request("/api/hint", "POST", selection());
+    if (owner !== state.study) return;
     state.hintsUsed = result.used;
     renderHints();
   } catch (error) {
-    showFeedback(error.message, "error");
+    if (owner === state.study) showFeedback(error.message, "error");
+  } finally {
+    state.hintLoading = false;
+    $("hint-button").disabled = state.codeLoading || state.routeLoading;
   }
 }
 
@@ -260,7 +272,7 @@ export function bindServiceEvents() {
   $("run").addEventListener("click", runCode);
   $("stop").addEventListener("click", stopCode);
   $("check").addEventListener("click", checkTask);
-  $("fresh").addEventListener("click", newAttempt);
+  $("fresh").addEventListener("click", () => changeAttempt());
   $("hint-button").addEventListener("click", showHint);
   $("program-input-form").addEventListener("submit", submitProgramInput);
 }

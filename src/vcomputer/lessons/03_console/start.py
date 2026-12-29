@@ -10,7 +10,7 @@ vc.write("Загадано число от 1 до 100.\n")
 vc.set_text_color(vc.WHITE)
 while True:
     text = vc.read_line("Ваш вариант: ")
-    if not text.isdigit():
+    if not text.isdecimal():
         vc.write("Нужно число!\n")
         continue
     n = int(text)

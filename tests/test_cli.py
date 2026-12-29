@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from vcomputer import cli
+from vcomputer import __version__, cli
 from vcomputer.learning import LearningWorkspace
 
 
@@ -17,7 +17,24 @@ def run_cli(args, cwd, **env):
 
 def test_version(tmp_path):
     r = run_cli(["--version"], tmp_path)
-    assert r.returncode == 0 and "vcomputer 0.1.2" in r.stdout
+    assert r.returncode == 0 and f"vcomputer {__version__}" in r.stdout
+
+
+def test_board_cli_reads_both_languages_and_declared_isa(tmp_path):
+    from vcomputer import lab_course
+    from vcomputer.lab_runtime import project_files
+    for language, uid, stage in (("python", "button", "practice"), ("asm", "irq", "transfer")):
+        task = lab_course.spec(uid, "adult", stage, language)
+        files = project_files(language, task["solution"], task["solution_circuit"])
+        for name, value in files.items():
+            (tmp_path / name).write_text(value, encoding="utf-8")
+        key = "board_" + uid + ("_transfer" if stage == "transfer" else "")
+        result = run_cli(["check", key, "--json"], tmp_path)
+        assert result.returncode == 0, (result.stderr, result.stdout)
+        assert json.loads(result.stdout)["passed"]
+    (tmp_path / "vcomputer.toml").write_text(files["vcomputer.toml"].replace("isa = 3", "isa = 1"))
+    result = run_cli(["check", key, "--json"], tmp_path)
+    assert result.returncode == 2 and not json.loads(result.stdout)["passed"]
 
 
 def test_init_creates_and_keeps(tmp_path):
@@ -142,6 +159,25 @@ def test_check_preparation_error_returns_code_2(tmp_path):
     assert result.returncode == 2, (result.stdout, result.stderr)
     payload = json.loads(result.stdout)
     assert payload["code"] == 2 and payload["passed"] is False
+
+
+def test_check_json_without_a_computer(tmp_path):
+    result = run_cli(["check", "lesson_01_symbol", "--json"], tmp_path)
+    assert result.returncode == 2 and not result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["code"] == 2 and payload["passed"] is False and not payload["progress_saved"]
+    assert "vcomputer.toml" in payload["message"]
+
+
+def test_check_json_for_a_script_outside_the_computer(tmp_path):
+    pc = make_pc(tmp_path)
+    script = tmp_path / "соседний файл.py"
+    script.write_text("raise RuntimeError('не запускать')\n", encoding="utf-8")
+    result = run_cli(["check", "lesson_01_symbol", "--script", str(script), "--json"], pc)
+    assert result.returncode == 2 and not result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["code"] == 2 and payload["passed"] is False and not payload["progress_saved"]
+    assert "внутри папки" in payload["message"]
 
 
 def test_linux_desktop_entry_quotes_workspace_and_can_be_removed(tmp_path, monkeypatch):

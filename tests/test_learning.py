@@ -1,7 +1,4 @@
 import json
-import os
-import subprocess
-import sys
 import threading
 import time
 import urllib.request
@@ -11,6 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from tools.content_lint import load_course
+from tools.course_inventory import REQUIRED_UNIT_IDS, TRACKS
+from tools.course_solutions import PRACTICE_SOLUTIONS
 from vcomputer import cli
 from vcomputer.checking import check_task
 from vcomputer.learning import LearningError, LearningService, LearningWorkspace, RunSession
@@ -31,13 +31,15 @@ def new_pc(tmp_path):
 
 def test_catalog_and_route_share_units(tmp_path):
     workspace = LearningWorkspace(tmp_path / "course")
-    junior = workspace.list_units("junior")
-    adult = workspace.list_units("adult")
-    assert len(junior) == 29
-    assert [u["id"] for u in junior] == [u["id"] for u in adult]
-    assert junior[0]["id"] == "python_01_start"
-    assert junior[22]["id"] == "lesson_17_project"
-    assert junior[-1]["id"] == "lab_06_vm"
+    units, *_ = load_course()
+    expected = [u["id"] for u in units]
+    assert REQUIRED_UNIT_IDS <= workspace.units.keys()
+    assert sorted(expected) == sorted(workspace.units)
+    for track in TRACKS:
+        listed = workspace.list_units(track)
+        assert sorted(u["id"] for u in listed) == sorted(expected), track
+        assert [u["position"] for u in listed] == list(range(1, len(expected) + 1)), track
+    assert workspace.list_units("junior")[0]["id"] == "python_01_start"
 
 
 def test_project_copy_keeps_user_file_and_creates_computer(tmp_path):
@@ -99,7 +101,7 @@ def test_unit_view_explains_first_edit_and_where_output_appears(tmp_path):
     workspace = LearningWorkspace(tmp_path / "learn")
     unit = workspace.unit_view("python_01_start", "junior")
     assert unit["category"] == "python"
-    assert unit["first_step"].startswith("Выполните это задание в редакторе main.py")
+    assert "main.py" in unit["first_step"] and "кавыч" in unit["first_step"].lower()
     assert "«Привет, Виртуальный компьютер!»" in unit["first_step"]
     assert "**" not in unit["first_step"]
     assert unit["result_location"] and "print()" in unit["result_location"]
@@ -218,11 +220,12 @@ def test_run_session_stops_child_process(tmp_path):
     assert session.status()["stopped_by_user"]
 
 
-def test_progress_restores_backup_after_invalid_json(tmp_path):
+@pytest.mark.parametrize("broken", ["{broken", '{"schema_version": 1, "projects": null}'])
+def test_progress_restores_backup_after_invalid_json(tmp_path, broken):
     workspace = LearningWorkspace(tmp_path / "learn")
     workspace.set_track("adult")
     workspace.set_track("junior")
-    workspace.progress_path.write_text("{broken", encoding="utf-8")
+    workspace.progress_path.write_text(broken, encoding="utf-8")
     assert workspace.load_progress()["track"] == "adult"
     assert json.loads(workspace.progress_path.read_text(encoding="utf-8"))["track"] == "adult"
 
@@ -233,7 +236,9 @@ def test_check_reads_direct_pixel_memory_write(tmp_path):
     script.write_text(
         "import vcomputer as vc\n"
         "vc.set_mode(vc.MODE_GFX)\n"
-        "vc.mem[vc.VIDEO0 + 10 * vc.width() + 10] = vc.GREEN\n",
+        "vc.gfx.hline(0, 100, 320, vc.YELLOW)\n"
+        "vc.gfx.pixel(160, 120, vc.RED)\n"
+        "vc.mem[vc.VIDEO0 + 12 * vc.width() + 10] = vc.GREEN\n",
         encoding="utf-8",
     )
     result = check_task("lesson_04_pixel", script, root, timeout=10)
@@ -247,7 +252,7 @@ def test_check_rejects_wrong_pixel(tmp_path):
     script.write_text(
         "import vcomputer as vc\n"
         "vc.set_mode(vc.MODE_GFX)\n"
-        "vc.poke(vc.VIDEO0 + 10 * vc.width() + 10, vc.RED)\n",
+        "vc.poke(vc.VIDEO0 + 12 * vc.width() + 10, vc.RED)\n",
         encoding="utf-8",
     )
     result = check_task("lesson_04_pixel", script, root, timeout=10)
@@ -274,7 +279,12 @@ def test_sprite_check_returns_structured_diagnostics(tmp_path):
         "group": "Цветные точки спрайта", "location": "(21, 20)",
         "expected": "цвет 11", "actual": "цвет 1",
     }
-    assert any(item["group"] == "Прозрачный фон" for item in result["diagnostics"])
+    assert all(item["group"] == "Цветные точки спрайта" for item in result["diagnostics"][:-1])
+    assert result["diagnostics"][-1] == {
+        "group": "Прозрачный фон · белая звезда", "location": "(21, 22)",
+        "expected": "цвет 7", "actual": "цвет 1",
+    }
+    assert {item["location"] for item in result["diagnostics"]} >= {"(20, 22)", "(22, 22)"}
 
 
 def test_check_runner_captures_python_output(tmp_path):
@@ -289,11 +299,11 @@ def test_check_runner_captures_python_output(tmp_path):
     ("python_01_start", 'print("Привет! Измени это сообщение.")\n',
      'print("Привет, Виртуальный компьютер!")\n'),
     ("python_02_values", "price = 5\ncount = 4\ntotal = price * count\nprint(total)\n",
-     "price = 6\ncount = 4\ntotal = price * count\nprint(total)\n"),
+     "price = int(input())\ncount = 4\ntotal = price * count\nprint(total)\n"),
     ("python_03_conditions", 'answer=input("?")\nif answer=="да": print("Продолжаем")\nelse: print("Попробуй ещё раз")\n',
-     'answer=input("?")\nif answer=="да": print("Продолжаем")\nelif answer=="может быть": print("Выбрали неопределённый ответ")\nelse: print("Попробуй ещё раз")\n'),
+     'answer=input("?")\nif answer=="да": print("Продолжаем")\nelif answer=="может быть": print("Подумаем ещё немного")\nelse: print("Попробуйте ещё раз")\n'),
     ("python_04_loops", 'for step in range(5): print("Шаг", step)\n',
-     'for step in range(8): print("Шаг", step)\n'),
+     'for step in range(int(input())): print("Шаг", step)\n'),
     ("python_05_functions", 'def greet(name): print("Привет,", name)\ngreet("Мир")\n',
      'def double(number): return number * 2\nprint(double(12))\n'),
     ("python_06_lists", 'items=["ключ", "карта", "фонарик"]\nfor item in items: print(item)\n',
@@ -339,21 +349,21 @@ def test_memory_and_frame_checks_accept_direct_api_writes(tmp_path):
 
 
 @pytest.mark.parametrize("unit,code", [
-    ("lesson_05_palette", "import vcomputer as vc\nvc.set_color(12, 20, 180, 240)\n"),
-    ("lesson_06_functions", "def pixel_address(x, y, width):\n    return y * width + x\n"),
-    ("lesson_07_shapes", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.line(10, 10, 14, 12, vc.RED)\n"),
-    ("lesson_08_sprites", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.sprite(20, 20, ['.#.', '###', '#.#'], {'#': vc.GREEN})\n"),
-    ("lesson_09_animation", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nfor frame in range(60):\n    vc.gfx.clear(vc.BLACK)\n    vc.gfx.pixel(10 + frame, 20, vc.YELLOW)\n    vc.vsync()\n"),
-    ("lesson_10_pages", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.pixel(20, 20, vc.RED)\nvc.flip()\nvc.gfx.pixel(20, 20, vc.BLUE)\nvc.flip()\n"),
-    ("lesson_11_keyboard", "import vcomputer as vc\nevent = vc.read_key()\nif event and event[0] == vc.KEY_SPACE and event[1]:\n    vc.write('Прыжок!')\n"),
-    ("lesson_12_mouse", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nif vc.mouse_down(vc.BTN_LEFT) and vc.mouse_inside():\n    x, y = vc.mouse_pos()\n    vc.gfx.pixel(x, y, vc.BLUE)\n"),
-    ("lesson_13_sound", "import vcomputer as vc\nvc.tone(0, 660, 200, wave=vc.SINE)\n"),
-    ("lesson_14_game", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.fill_rect(20, 20, 1, 1, vc.GREEN)\nvc.gfx.fill_rect(19, 20, 1, 1, vc.GREEN)\nvc.gfx.fill_rect(18, 20, 1, 1, vc.GREEN)\nvc.gfx.fill_rect(50, 30, 1, 1, vc.RED)\n"),
-    ("lesson_15_font", "import vcomputer as vc\nvc.mem[vc.FONT8 + ord('A') * 8] = 0x7C\n"),
-    ("lesson_16_files", "import vcomputer as vc\nvc.disk.save_text('record.txt', 'рекорд=120')\n"),
+    ("lesson_05_palette", PRACTICE_SOLUTIONS["lesson_05_palette"]),
+    ("lesson_06_functions", PRACTICE_SOLUTIONS["lesson_06_functions"]),
+    ("lesson_07_shapes", PRACTICE_SOLUTIONS["lesson_07_shapes"]),
+    ("lesson_08_sprites", PRACTICE_SOLUTIONS["lesson_08_sprites"]),
+    ("lesson_09_animation", PRACTICE_SOLUTIONS["lesson_09_animation"]),
+    ("lesson_10_pages", PRACTICE_SOLUTIONS["lesson_10_pages"]),
+    ("lesson_11_keyboard", PRACTICE_SOLUTIONS["lesson_11_keyboard"]),
+    ("lesson_12_mouse", PRACTICE_SOLUTIONS["lesson_12_mouse"]),
+    ("lesson_13_sound", PRACTICE_SOLUTIONS["lesson_13_sound"]),
+    ("lesson_14_game", PRACTICE_SOLUTIONS["lesson_14_game"]),
+    ("lesson_15_font", PRACTICE_SOLUTIONS["lesson_15_font"]),
+    ("lesson_16_files", PRACTICE_SOLUTIONS["lesson_16_files"]),
     ("lesson_17_project", "import vcomputer as vc\nvc.set_mode(vc.MODE_GFX)\nvc.gfx.pixel(10, 10, vc.GREEN)\nwhile True: vc.vsync()\n"),
     ("lab_01_line", "def bresenham_line(x0, y0, x1, y1):\n    dx=abs(x1-x0); sx=1 if x0<x1 else -1\n    dy=-abs(y1-y0); sy=1 if y0<y1 else -1\n    err=dx+dy; points=[]\n    while True:\n        points.append([x0,y0])\n        if x0==x1 and y0==y1: break\n        twice=2*err\n        if twice>=dy: err+=dy; x0+=sx\n        if twice<=dx: err+=dx; y0+=sy\n    return points\n"),
-    ("lab_02_ring_buffer", "class RingBuffer:\n    def __init__(self, capacity): self.data=[None]*capacity; self.head=0; self.size=0\n    def push(self, value):\n        if self.size==len(self.data): return False\n        self.data[(self.head+self.size)%len(self.data)]=value; self.size+=1; return True\n    def pop(self):\n        if not self.size: return None\n        value=self.data[self.head]; self.head=(self.head+1)%len(self.data); self.size-=1; return value\ndef ring_trace(values, capacity):\n    q=RingBuffer(capacity); accepted=[q.push(v) for v in values[:capacity]]\n    overflow=q.push(values[capacity]) if len(values)>capacity else None\n    first=q.pop()\n    if len(values)>capacity: accepted.extend([overflow,q.push(values[capacity])])\n    rest=[q.pop() for _ in range(capacity)]\n    drained=[first]+[v for v in rest if v is not None]\n    return [accepted, drained, q.pop() is None]\n"),
+    ("lab_02_ring_buffer", PRACTICE_SOLUTIONS["lab_02_ring_buffer"]),
     ("lab_03_rle", "def encode_runs(values):\n    out=[]\n    for value in values:\n        if out and out[-1]==value: out[-2]+=1\n        else: out.extend([1,value])\n    return out\ndef decode_runs(encoded):\n    out=[]\n    for i in range(0,len(encoded),2): out.extend([encoded[i+1]]*encoded[i])\n    return out\ndef round_trip(values):\n    encoded=encode_runs(values)\n    return [encoded, decode_runs(encoded)]\n"),
     ("lab_04_time_step", "def distance_after_frames(speed, frames, fps):\n    return speed * frames / fps\n"),
     ("lab_05_pcm", "import math\ndef make_samples(frequency, sample_rate, count):\n    return [round(127*math.sin(2*math.pi*frequency*i/sample_rate)) for i in range(count)]\n"),
@@ -416,10 +426,12 @@ def test_console_check_replays_keyboard_input(tmp_path):
         "import random\n"
         "import vcomputer as vc\n"
         "secret = random.randint(1, 100)\n"
+        "attempts = 0\n"
         "while True:\n"
         "    guess = int(vc.read_line('Число: '))\n"
+        "    attempts += 1\n"
         "    if guess == secret:\n"
-        "        vc.write('Попыток: 1')\n"
+        "        vc.write(f'Попыток: {attempts}')\n"
         "        break\n",
         encoding="utf-8",
     )
@@ -457,11 +469,15 @@ def test_learning_http_api_uses_token_and_origin(tmp_path):
         with urllib.request.urlopen(url) as response:
             page = response.read().decode("utf-8")
         assert service.token in page
-        req = urllib.request.Request(server.origin + "/api/catalog?track=junior",
-                                     headers={"X-VC-Token": service.token})
-        with urllib.request.urlopen(req) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        assert len(data["units"]) == 29
+        for track in TRACKS:
+            req = urllib.request.Request(server.origin + f"/api/catalog?track={track}",
+                                         headers={"X-VC-Token": service.token})
+            with urllib.request.urlopen(req) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            assert data["track"] == track
+            assert [row["id"] for row in data["units"]] == [
+                row["id"] for row in service.workspace.list_units(track)
+            ]
         post = urllib.request.Request(server.origin + "/api/track", data=b'{"track":"adult"}',
                                       headers={"X-VC-Token": service.token,
                                                "Origin": server.origin,
@@ -586,6 +602,12 @@ def test_workspace_folder_endpoint_opens_only_the_current_workspace(tmp_path, mo
         body = json.dumps({"path": str(tmp_path.parent)}).encode("utf-8")
         headers = {"X-VC-Token": service.token, "Origin": server.origin,
                    "Content-Type": "application/json"}
+        for invalid in (b"{broken", b"[]", b"null", b"\xff"):
+            request = urllib.request.Request(server.origin + "/api/workspace/open", data=invalid, headers=headers)
+            with pytest.raises(HTTPError) as error:
+                urllib.request.urlopen(request)
+            assert error.value.code == 400
+            assert opened == []
         request = urllib.request.Request(server.origin + "/api/workspace/open", data=body, headers=headers)
         with urllib.request.urlopen(request) as response:
             result = json.loads(response.read().decode("utf-8"))

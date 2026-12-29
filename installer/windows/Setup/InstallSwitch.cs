@@ -18,6 +18,11 @@ namespace VirtualComputer.Setup
         readonly string journal;
         readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
         readonly List<Dictionary<string, object>> files = new List<Dictionary<string, object>>();
+        // Перемещение внутри одного тома сохраняет прежний Python без копирования.
+        // Имена заданы установщиком. Ни путь из журнала, ни пользовательские работы
+        // не должны попадать в рекурсивную очистку.
+        static readonly string[] Trees = { "python", "env", "docs", "content", ".setup" };
+        readonly Dictionary<string, bool> trees = new Dictionary<string, bool>();
         Dictionary<string, object> registry;
         bool committed;
 
@@ -37,6 +42,7 @@ namespace VirtualComputer.Setup
             {
                 { "product", "VirtualComputer" },
                 { "files", files },
+                { "trees", trees },
                 { "registry", registry },
                 { "committed", committed },
             };
@@ -49,6 +55,21 @@ namespace VirtualComputer.Setup
             }
             if (File.Exists(journal)) File.Replace(temp, journal, null);
             else File.Move(temp, journal);
+        }
+
+        public void PrepareProgram()
+        {
+            string programDir = Path.GetDirectoryName(directory);
+            foreach (string name in Trees)
+            {
+                string path = Path.Combine(programDir, name);
+                bool existed = Directory.Exists(path);
+                if (existed && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Папка программы является ссылкой: " + path);
+                trees.Add(name, existed);
+                Save();
+                if (existed) Directory.Move(path, Path.Combine(directory, name));
+            }
         }
 
         public void TrackFile(string target)
@@ -100,7 +121,7 @@ namespace VirtualComputer.Setup
         {
             committed = true;
             Save();
-            try { CleanupDirectory(directory); }
+            try { CleanupDirectory(directory, trees.Keys); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -120,15 +141,28 @@ namespace VirtualComputer.Setup
                 throw new IOException("Каталог резервной копии является ссылкой: " + directory);
             if (!File.Exists(journal))
             {
-                CleanupDirectory(directory);
+                CleanupDirectory(directory, null);
                 return;
             }
             var serializer = new JavaScriptSerializer();
             var value = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(journal, Encoding.UTF8));
             if (Json.Str(value, "product") != "VirtualComputer")
                 throw new IOException("Неизвестный журнал переключения установки.");
+            var savedTrees = Json.Obj(value, "trees");
             if (!Convert.ToBoolean(value["committed"]))
             {
+                foreach (string name in Trees)
+                {
+                    if (savedTrees == null || !savedTrees.ContainsKey(name)) continue;
+                    string path = Path.Combine(programDir, name);
+                    string backup = Path.Combine(directory, name);
+                    bool existed = Convert.ToBoolean(savedTrees[name]);
+                    // Сбой до Directory.Move или повторное восстановление. Старая
+                    // папка на месте, поэтому удалять её нельзя.
+                    if (existed && !Directory.Exists(backup)) continue;
+                    RemoveTree(path);
+                    if (existed) Directory.Move(backup, path);
+                }
                 var trackedFiles = ((System.Collections.IEnumerable)value["files"]).Cast<Dictionary<string, object>>().Reverse();
                 foreach (var item in trackedFiles)
                 {
@@ -137,7 +171,7 @@ namespace VirtualComputer.Setup
                     bool isShortcut = name.StartsWith("Virtual Computer", StringComparison.OrdinalIgnoreCase)
                                    && name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
                     bool isMetadata = Engine.SameDirectory(Path.GetDirectoryName(target), programDir)
-                                   && new[] { InstallRecord.FileName, "launcher.exe", "uninstall.exe", "vcomputer.ico" }
+                                   && new[] { InstallRecord.FileName, "launcher.exe", "uninstall.exe", "vcomputer.ico", "THIRD_PARTY_NOTICES.md" }
                                        .Contains(name, StringComparer.OrdinalIgnoreCase);
                     if (!isShortcut && !isMetadata) continue;
                     if (Convert.ToBoolean(item["existed"]))
@@ -184,11 +218,21 @@ namespace VirtualComputer.Setup
                     }
                 }
             }
-            CleanupDirectory(directory);
+            CleanupDirectory(directory, savedTrees?.Keys);
         }
 
-        static void CleanupDirectory(string directory)
+        static void RemoveTree(string path)
         {
+            if (!Directory.Exists(path)) return;
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 ||
+                !Uninstaller.DeleteDir(path, null))
+                throw new IOException("Не удалось очистить папку программы: " + path);
+        }
+
+        static void CleanupDirectory(string directory, IEnumerable<string> savedTrees)
+        {
+            foreach (string name in Trees)
+                if (savedTrees != null && savedTrees.Contains(name)) RemoveTree(Path.Combine(directory, name));
             foreach (string file in Directory.GetFiles(directory))
             {
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)

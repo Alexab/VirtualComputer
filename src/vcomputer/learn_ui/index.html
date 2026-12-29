@@ -6,7 +6,7 @@
   <meta name="vc-token" content="__VC_TOKEN__">
   <title>Virtual Computer — учебный помощник</title>
   <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/js/startup.js"></script>
 </head>
 <body>
   <section id="service-offline" class="service-offline" hidden role="alertdialog" aria-modal="true" aria-labelledby="service-offline-heading" aria-describedby="service-offline-message">
@@ -16,6 +16,16 @@
       <p id="service-offline-message">Эта вкладка больше не связана с помощником. Чтобы продолжить, запустите «Virtual Computer» из меню «Пуск» или снова выполните команду <code>vcomputer learn</code>. Эту вкладку можно закрыть.</p>
     </div>
   </section>
+  <section id="startup-status" class="startup" aria-labelledby="startup-message">
+    <div class="service-offline-card">
+      <p class="eyebrow">VIRTUAL COMPUTER</p>
+      <h2 id="startup-message" role="status">Загружаем курс…</h2>
+      <p id="startup-detail">Если курс долго не открывается, обновите страницу клавишей F5.</p>
+      <a id="startup-retry" href="/">Открыть ещё раз</a>
+      <a id="startup-course" href="/#/course" hidden>Выбрать другой урок</a>
+    </div>
+  </section>
+  <div id="learning-app" hidden>
   <a class="skip-link" href="#main">Перейти к основному содержимому</a>
   <header class="topbar">
     <div class="topbar-brand">
@@ -24,6 +34,8 @@
     </div>
     <nav class="top-navigation" aria-label="Разделы помощника">
       <button id="learn-tab" class="nav-tab selected" type="button" aria-pressed="true">Курс</button>
+      <button id="cpu-tab" class="nav-tab" type="button" aria-pressed="false">Процессор</button>
+      <button id="lab-tab" class="nav-tab" type="button" aria-pressed="false">Лаборатория</button>
       <button id="portfolio-tab" class="nav-tab" type="button" aria-pressed="false">Мои проекты</button>
       <a class="nav-tab nav-link" href="/docs/guide.html" target="_blank" rel="noopener">Справка по API ↗</a>
     </nav>
@@ -49,11 +61,16 @@
         <summary>Навыки и статистика</summary>
         <section class="skill-panel" aria-labelledby="skills-title">
           <h3 id="skills-title">Карта навыков</h3>
+          <p class="skill-note">Галочка отмечает практику, звезда — решение новой задачи. Чтение и ответы на квиз не дают звезду. Подсказки сохраняют награды.</p>
+          <details class="evidence-panel">
+            <summary>Откуда взялись отметки</summary>
+            <ul id="learning-evidence"></ul>
+          </details>
           <div id="skills" class="skill-list"></div>
         </section>
         <details class="activity-panel">
           <summary>Статистика пилота</summary>
-          <p>По умолчанию выключена. При включении события остаются в этой учебной папке: открытые разделы, активное время видимой вкладки, подсказки, итоги проверок и запусков, достижения и первое изменение файла в этом сеансе. Оно фиксируется при ближайшем запуске или проверке; уже сохранённые до начала сеанса правки не считаются новыми. Код, вывод, имена и пути не записываются; время первой правки определяется приблизительно. Ничего не отправляется автоматически.</p>
+          <p>По умолчанию выключена. В учебной папке можно записывать открытые разделы, активное время видимой вкладки, подсказки, итоги проверок и запусков, достижения и первую правку в сеансе. В браузере она отмечается при сохранении, во внешнем редакторе — при следующем запуске или проверке. Журнал не содержит код, вывод, имена или пути. Ничего не отправляется автоматически.</p>
           <label class="activity-toggle"><input id="activity-enabled" type="checkbox"> Вести локальную статистику</label>
           <p id="activity-summary" class="activity-summary" aria-live="polite"></p>
           <button id="activity-export" class="button quiet" type="button" disabled>Экспортировать обезличенный журнал</button>
@@ -72,10 +89,17 @@
       </div>
     </aside>
     <main id="main" class="main" tabindex="-1">
+      <details class="pathway" id="pathway">
+        <summary>Три уровня курса · программа, процессор, устройства</summary>
+        <p>Переходите между уровнями в удобном порядке. Галочка здесь означает выполненную практику, звезда — новую задачу. У обоих маршрутов общая история.</p>
+        <div id="path-stages"></div>
+        <p id="path-loop"></p>
+        <div id="path-next" class="path-options"></div>
+      </details>
       <section id="welcome" class="welcome">
         <div class="welcome-icon" aria-hidden="true">⌘</div>
         <h2>Добро пожаловать в Virtual Computer</h2>
-        <p>Здесь Вы пройдёте путь от первой программы на Python до собственной игры с пиксельной графикой, палитрой, звуком и файлами. Весь код остаётся обычными файлами Python на Вашем компьютере.</p>
+        <p>Сначала измените программу на Python. Затем проследите, как команда процессора меняет байт на экране. Подключите кнопку к лампе, а в конце придумайте свою игру. Все работы останутся на этом компьютере.</p>
         <div class="welcome-actions">
           <button id="welcome-start" class="button primary" type="button">Начать первый урок →</button>
           <a class="button quiet" href="/docs/guide.html" target="_blank" rel="noopener">Открыть справку по API</a>
@@ -91,11 +115,34 @@
         </div>
         <div id="objective" class="objective"></div>
         <div id="track-intro" class="track-intro"></div>
+        <div id="prerequisites" class="prerequisites" hidden></div>
+        <div id="alternate-work" class="study-choice" hidden>
+          <span id="alternate-work-text"></span>
+          <button type="button" class="button quiet" id="resume-work"></button>
+        </div>
+        <div id="workshop-entry" class="experiment-entry" hidden>
+          <button id="workshop-open" class="button" type="button" aria-haspopup="dialog" aria-controls="workshop-dialog">Открыть опыт</button>
+          <span id="workshop-summary" class="experiment-note"></span>
+          <p id="workshop-load-error" role="alert" hidden></p>
+        </div>
+        <div id="cpu-entry" class="experiment-entry" hidden>
+          <button type="button" class="button" id="cpu-open">К процессору</button>
+          <span id="cpu-bridge" class="experiment-note"></span>
+          <a id="cpu-sum-link" href="#/cpu/asm_02_sum/practice" hidden>Сразу к сумме</a>
+        </div>
+        <div id="device-entry" class="experiment-entry" hidden>
+          <a class="button" href="#/lab/lamp/practice/python">На стенд</a>
+          <span class="experiment-note">У каждой клавиши свой байт KEY_STATE. В GPIO_IN восемь контактов делят один байт. Если включить только вход P0, получится 1. Какой вход даст 4?</span>
+        </div>
         <div id="check-prompt" class="check-prompt" hidden>
           <strong id="check-prompt-label" hidden></strong>
           <span id="check-prompt-text"></span>
         </div>
-        <p id="check-changed" class="check-changed" hidden>Файл или условия задания изменились после проверки. Проверьте решение ещё раз.</p>
+        <div class="study-choice">
+          <span id="study-stage"></span>
+          <button id="switch-stage" type="button" class="button quiet" hidden></button>
+        </div>
+        <p id="check-changed" role="status" class="check-changed" hidden></p>
         <nav class="mobile-jump-bar" aria-label="Быстрый переход по уроку">
           <a href="#content">Теория</a>
           <a href="#quiz-panel">Квиз</a>
@@ -106,6 +153,11 @@
           <div class="lesson-theory">
             <nav id="lesson-toc" class="lesson-toc" hidden aria-label="Содержание урока"></nav>
             <div id="content" class="lesson-content"></div>
+            <details id="lesson-terms" class="lesson-terms" hidden>
+              <summary>Словарь этого занятия</summary>
+              <dl></dl>
+            </details>
+            <p id="experience-link" class="experience-link"></p>
             <section id="quiz-panel" class="quiz-panel" hidden aria-labelledby="quiz-title">
               <div class="quiz-heading">
                 <h3 id="quiz-title">Самопроверка</h3>
@@ -132,6 +184,12 @@
                 <select id="attempt-select"></select>
               </div>
               <p id="first-step" class="first-step"></p>
+              <p id="result-location" class="result-location"></p>
+              <div id="experiment-entry" class="experiment-entry" hidden>
+                <p id="experiment-offer" role="status" hidden>Вы изменили программу. Попробуйте управлять цветом букв через память компьютера.</p>
+                <button id="experiment-open" type="button" class="button" aria-haspopup="dialog" aria-controls="experiment-dialog">Короткий опыт · Какая буква поменяет цвет?</button>
+                <p id="experiment-load-error" role="alert" hidden></p>
+              </div>
               <div class="editor-shell">
                 <div class="line-numbers" aria-hidden="true"><div id="line-numbers-content">1</div></div>
                 <div class="editor-stage">
@@ -152,6 +210,21 @@
                 <button id="fresh" class="button quiet" type="button">Новая попытка</button>
                 <button id="portfolio-add" class="button quiet" type="button">Сохранить в портфолио</button>
               </div>
+              <section id="project-review" class="project-review" hidden aria-labelledby="review-title">
+                <h3 id="review-title">Опишите работу в project.md</h3>
+                <p id="project-status" role="status"></p>
+                <p>Напишите по одному или два предложения в каждом поле. Записка сохранится вместе с программой в этой попытке.</p>
+                <div id="review-fields"></div>
+                <button id="review-save" class="button" type="button">Сохранить записку</button>
+                <button id="review-reload" class="button quiet" type="button" hidden>Перечитать с диска</button>
+                <p id="review-state" role="status"></p>
+                <fieldset id="review-rubric" hidden>
+                  <legend>Покажите игру · самооценка</legend>
+                  <p>Помощник проверил запуск, изображение и структуру записки. Проверьте остальные пункты во время игры.</p>
+                  <div id="review-criteria"></div>
+                  <button type="button" class="button check" id="review-assess">Записать самооценку</button>
+                </fieldset>
+              </section>
               <div id="next-lesson-banner" class="next-lesson-banner" hidden role="status" aria-live="polite"></div>
               <form id="program-input-form" class="program-input" hidden>
                 <label for="program-input">Ответ программе</label>
@@ -171,7 +244,22 @@
                 <summary>Показать остальные расхождения</summary>
                 <pre class="output visible"><code id="diagnostics-extra"></code></pre>
               </details>
+              <section class="study-explanation" aria-labelledby="why-question">
+                <h4 id="why-question"></h4>
+                <details id="why-details">
+                  <summary>Записать своё объяснение</summary>
+                  <label for="why-text">Только для Вас. Ответ не оценивается и остаётся в учебной папке.</label>
+                  <textarea rows="3" maxlength="2000" id="why-text"></textarea>
+                  <button type="button" id="why-save" class="button quiet" disabled>Сохранить ответ</button>
+                  <span id="why-state" role="status"></span>
+                </details>
+              </section>
+              <details id="verification-history" hidden>
+                <summary>Успешные проверки этой попытки</summary>
+                <ol id="verification-entries"></ol>
+              </details>
             </section>
+            <div id="lesson-inspector-slot"></div>
             <section id="inspector" class="inspector-panel" hidden aria-labelledby="inspector-title">
               <div class="inspector-heading">
                 <div>
@@ -183,13 +271,25 @@
                 </label>
               </div>
               <p id="inspector-note" class="inspector-note">Снимки сохраняются примерно каждые шесть кадров. Это последовательность наблюдений, а не выполнение Python по строкам. Для выбора пикселя или символа используйте мышь либо клавиши со стрелками.</p>
+              <p id="inspector-source" class="inspector-note"></p>
               <div class="inspector-view">
                 <canvas id="screen-canvas" width="320" height="240" tabindex="0" aria-label="Экран виртуального компьютера. Используйте мышь или клавиши со стрелками, чтобы выбрать точку и посмотреть адрес и байты." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" aria-describedby="inspector-note pixel-info"></canvas>
                 <div class="inspector-readout">
                   <strong>Выбранная область</strong>
                   <p id="pixel-info" aria-live="polite" aria-atomic="true">Щёлкните по экрану или используйте клавиши со стрелками, чтобы увидеть адрес и значение в памяти.</p>
+                  <div class="point-comparison">
+                    <button class="button" type="button" id="pin-point" disabled>Запомнить точку</button>
+                    <button class="button quiet" type="button" id="forget-point" hidden>Снять отметку</button>
+                    <p id="point-guide">Выберите точку и запомните её. После правки запустите тот же файл с записью снимков. Здесь можно сравнить байты до и после правки.</p>
+                    <div id="point-diff" hidden>
+                      <strong id="point-caption"></strong>
+                      <p id="point-source"></p>
+                      <div id="point-values"></div>
+                      <p id="point-effects"></p>
+                    </div>
+                  </div>
                   <strong>Палитра</strong>
-                  <div id="palette-swatches" class="palette-swatches" aria-label="Цвета палитры"></div>
+                  <div id="palette-swatches" class="palette-swatches" role="group" aria-label="Цвета палитры. Для выбора используйте стрелки, Home и End."></div>
                   <strong>Устройства</strong>
                   <p id="register-info"></p>
                   <p id="difference-info"></p>
@@ -199,6 +299,398 @@
           </div>
         </div>
       </article>
+      <section id="cpu" class="cpu-page" hidden aria-labelledby="cpu-title">
+        <div class="cpu-heading">
+          <div>
+            <p class="eyebrow">ПРОЦЕССОР · УЧЕБНЫЙ АССЕМБЛЕР</p>
+            <h2 id="cpu-title" tabindex="-1">Как выполняется программа</h2>
+          </div>
+          <button id="cpu-back" class="button" type="button">К уроку</button>
+        </div>
+        <div class="path-options" id="cpu-path"></div>
+        <div class="cpu-options">
+          <label for="cpu-lesson">Программа</label>
+          <select id="cpu-lesson"></select>
+          <div id="cpu-stages" role="group" aria-label="Шаг занятия">
+            <button type="button" class="button" id="cpu-practice" aria-pressed="true">Практика</button>
+            <button type="button" class="button" id="cpu-transfer" aria-pressed="false">Новая задача</button>
+          </div>
+          <span id="cpu-progress"></span>
+        </div>
+        <div id="cpu-error" role="alert" hidden>
+          <span id="cpu-error-text"></span>
+          <button class="button" type="button" id="cpu-location" hidden>К ошибке</button>
+          <button class="button" type="button" id="cpu-reload" hidden>Загрузить ещё раз</button>
+        </div>
+        <div id="cpu-content" hidden>
+          <details id="cpu-demo" class="hardware-history">
+            <summary>Как три команды меняют букву на экране</summary>
+            <p>Перед вами отдельный пример. Регистр A хранит число, PC — адрес следующей команды. У буквы А четыре байта. Первые два задают знак, затем идут его цвет и фон. Что изменится первым?</p>
+            <ol id="cpu-demo-steps"></ol>
+            <button type="button" class="button" id="cpu-demo-next">Показать первый шаг</button>
+            <button type="button" class="button quiet" id="cpu-demo-back">К своей программе</button>
+            <span id="cpu-demo-state" role="status"></span>
+          </details>
+          <p id="cpu-instruction" class="objective"></p>
+          <p id="cpu-focus"></p>
+          <fieldset id="cpu-forecast">
+            <legend id="cpu-question"></legend>
+            <div id="cpu-choices"></div>
+            <fieldset id="cpu-key-plan" hidden>
+              <legend>До запуска выберите фоны А и Б для каждого состояния</legend>
+              <div id="cpu-pairs"></div>
+            </fieldset>
+          </fieldset>
+          <p id="cpu-verdict" role="status"></p>
+          <p id="cpu-observation"></p>
+          <p id="cpu-debrief"></p>
+          <p id="cpu-credits" class="hardware-credits"></p>
+          <a id="cpu-interpreter" href="#/unit/lab_06_vm" hidden>Как написать такой исполнитель самому</a>
+          <details class="hardware-history" id="cpu-history">
+            <summary id="cpu-record"></summary>
+            <label>Открыть попытку <select id="cpu-attempt"></select></label>
+            <p id="cpu-older-notes" hidden></p>
+            <label><span id="cpu-reflection-question">Моё объяснение. Какая команда изменила результат и почему?</span>
+              <textarea rows="2" maxlength="600" id="cpu-reflection"></textarea>
+            </label>
+            <button type="button" class="button quiet" id="cpu-reflect">Сохранить объяснение</button>
+            <span id="cpu-reflected" role="status"></span>
+          </details>
+          <details id="cpu-about">
+            <summary>Как процессор выполняет команды?</summary>
+            <p id="cpu-explanation"></p>
+            <p>Регистр A хранит одно число от 0 до 255. В PC находится адрес следующей команды. Процессор читает четыре байта с этого адреса, выполняет команду и обычно сдвигает PC на четыре. Переход может выбрать другой адрес.</p>
+            <p id="cpu-compare"></p>
+          </details>
+          <div class="cpu-panels">
+            <section class="cpu-panel" aria-labelledby="cpu-editor-title">
+              <div class="cpu-heading">
+                <h3 id="cpu-editor-title">Ваша программа</h3>
+                <button type="button" id="cpu-save" class="button quiet">Сохранить</button>
+              </div>
+              <p class="experiment-note" id="cpu-filename"></p>
+              <div id="cpu-editor-shell">
+                <pre id="cpu-line-numbers" aria-hidden="true"></pre>
+                <div>
+                  <pre id="cpu-highlight" aria-hidden="true"></pre>
+                  <textarea id="cpu-code" rows="9" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" aria-label="Код на ассемблере" aria-describedby="cpu-file-status"></textarea>
+                </div>
+              </div>
+              <div class="cpu-heading experiment-note">
+                <span id="cpu-file-status" role="status"></span>
+                <span id="cpu-cursor"></span>
+              </div>
+              <div class="actions">
+                <button type="button" id="cpu-assemble" class="button primary">Собрать</button>
+                <button type="button" id="cpu-check" class="button check">Проверить</button>
+                <button type="button" id="cpu-retry" class="button quiet">Новая попытка</button>
+                <button type="button" id="cpu-example" class="button quiet" hidden>Пример в новой попытке</button>
+                <button type="button" id="cpu-portfolio" class="button quiet">Сохранить в портфолио</button>
+              </div>
+              <p id="cpu-saved" role="status"></p>
+              <div id="cpu-hints">
+                <button type="button" id="cpu-hint" class="button quiet" aria-controls="cpu-hint-list">Подсказка</button>
+                <ol id="cpu-hint-list" aria-live="polite"></ol>
+              </div>
+              <details id="cpu-help">
+                <summary>Команды, запуск и отладка</summary>
+                <p>«Собрать» переводит строки в байты. Текст после точки с запятой считается комментарием. В записи <code>X: .byte 9</code> метка X даёт имя адресу байта со значением 9. Данные размещают после команд.</p>
+                <p>«Шаг» выполняет одну команду. «До кадра» выполняет команды до WAIT, HALT или предела в 256 команд. «Сначала» восстанавливает исходное состояние программы. На стенде один такт длится 10 мс виртуального времени. Один шаг процессора не равен одному такту стенда.</p>
+                <p>Здесь используется набор команд версии 1. В лаборатории добавляются ANDI, ORI и XORI для работы с битами, а также IRET для возврата из обработчика прерывания.</p>
+                <table id="cpu-operations" aria-label="Набор команд">
+                  <thead><tr><th scope="col">Команда</th><th scope="col">Код</th><th scope="col">Действие</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p>Для пошаговой отладки откройте «Процессор» через <code>vcomputer learn</code>. В терминале из папки с файлом можно выполнить программу и проверить задание.</p>
+                <pre id="cpu-commands"></pre>
+              </details>
+            </section>
+            <section class="cpu-panel" aria-labelledby="cpu-debug-title">
+              <div class="cpu-heading">
+                <h3 id="cpu-debug-title">Состояние процессора</h3>
+                <span id="cpu-status" role="status"></span>
+              </div>
+              <p id="cpu-guide">Нажмите «Собрать». Сначала предположите, что изменит первая команда. Затем нажмите «Шаг».</p>
+              <div class="actions" role="group" aria-label="Управление выполнением">
+                <button type="button" id="cpu-step" class="button primary">Шаг</button>
+                <button type="button" id="cpu-frame" class="button">До кадра</button>
+                <button type="button" id="cpu-continue" class="button">Продолжить</button>
+                <button type="button" id="cpu-pause" class="button">Пауза</button>
+                <button type="button" id="cpu-stop" class="button">Остановить</button>
+                <button type="button" id="cpu-reset" class="button quiet">Сначала</button>
+              </div>
+              <p id="cpu-stale" class="experiment-warning" hidden>Код изменился. Показаны данные прежней программы. Соберите её заново.</p>
+              <dl class="cpu-registers">
+                <div><dt>Регистр A</dt><dd id="cpu-a">—</dd></div>
+                <div><dt>PC · адрес</dt><dd id="cpu-pc">—</dd></div>
+                <div><dt>Кадр</dt><dd id="cpu-counter">—</dd></div>
+                <div><dt>Шагов</dt><dd id="cpu-steps">—</dd></div>
+              </dl>
+              <p id="cpu-bytes"></p>
+              <p class="experiment-note" id="cpu-memory-note" hidden>Ниже — текущие байты памяти. Окно Virtual Computer обновится на границе кадра.</p>
+              <div id="cpu-cells" class="experiment-screen" aria-label="Первые две клетки экрана"></div>
+              <table id="cpu-watch" aria-label="Ячейки памяти">
+                <thead><tr><th scope="col">Ячейка</th><th scope="col">Адрес</th><th scope="col">Значение</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <fieldset id="cpu-input">
+                <legend>Ввод с клавиатуры</legend>
+                <div class="actions">
+                  <button type="button" class="button" value="128" aria-pressed="false">← Влево</button>
+                  <button type="button" class="button" value="32" aria-pressed="false">Пробел</button>
+                  <button type="button" class="button" value="129" aria-pressed="false">Вправо →</button>
+                </div>
+                <p class="experiment-note">Нажмите кнопку, чтобы удерживать клавишу. Нажмите снова, чтобы отпустить.</p>
+              </fieldset>
+            </section>
+          </div>
+          <section id="cpu-verification" class="cpu-panel" aria-labelledby="cpu-check-title" hidden>
+            <h3 id="cpu-check-title" tabindex="-1">Результат проверки</h3>
+            <p id="cpu-check-stale" class="experiment-warning" hidden>Код изменился после проверки. Проверьте новую версию.</p>
+            <p id="cpu-check-message" role="status"></p>
+            <table id="cpu-check-table" aria-labelledby="cpu-check-title">
+              <thead><tr><th scope="col">Что наблюдаем</th><th scope="col">Вход или начало</th><th scope="col">Получилось</th><th scope="col">Проверка</th></tr></thead>
+              <tbody id="cpu-check-rows"></tbody>
+            </table>
+            <button type="button" class="button check" id="cpu-next" hidden>Решить новую задачу</button>
+          </section>
+          <section class="cpu-panel" id="cpu-trace-panel" aria-labelledby="cpu-trace-title">
+            <div class="cpu-heading">
+              <h3 id="cpu-trace-title">Ход выполнения</h3>
+              <button type="button" class="button quiet" id="cpu-current" hidden>К текущей команде</button>
+            </div>
+            <p id="cpu-trace-notice" class="experiment-note"></p>
+            <p id="cpu-trace-selection" role="status" hidden></p>
+            <button type="button" id="cpu-remember" class="button quiet" hidden>Сохранить этот шаг</button>
+            <div id="cpu-trace-scroll">
+              <table id="cpu-trace" aria-labelledby="cpu-trace-title">
+                <thead><tr><th scope="col">Шаг</th><th scope="col">Кадр</th><th scope="col">Строка</th><th scope="col">Команда</th><th scope="col">Байты</th><th scope="col">A</th><th scope="col">PC</th><th scope="col">Память</th><th scope="col">Событие</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <section id="cpu-notes" hidden aria-labelledby="cpu-notes-title">
+              <h3 id="cpu-notes-title">Сохранённые шаги этой попытки</h3>
+              <p class="experiment-note">Последние восемь записей остаются здесь после перезапуска. Сравните их и запишите свой вывод в разделе объяснения.</p>
+              <ol id="cpu-notes-list" aria-live="polite"></ol>
+            </section>
+          </section>
+        </div>
+      </section>
+      <section id="lab" class="cpu-page lab-page" hidden aria-labelledby="lab-title">
+        <div class="cpu-heading">
+          <div>
+            <p class="eyebrow">ЛАБОРАТОРИЯ · ВИРТУАЛЬНЫЕ УСТРОЙСТВА</p>
+            <h2 id="lab-title" tabindex="-1">Как программа управляет устройствами</h2>
+          </div>
+          <button type="button" class="button" id="lab-back">К курсу</button>
+        </div>
+        <div class="path-options" id="lab-path"></div>
+        <div class="cpu-options" id="lab-options">
+          <label for="lab-topic">Опыт</label>
+          <select id="lab-topic"></select>
+          <label for="lab-language">Язык</label>
+          <select id="lab-language">
+            <option value="python">Python</option>
+            <option value="asm">Ассемблер</option>
+          </select>
+          <button type="button" id="lab-practice" class="button" aria-pressed="true">Практика</button>
+          <button type="button" id="lab-transfer" class="button" aria-pressed="false">Новая задача</button>
+          <span id="lab-progress"></span>
+        </div>
+        <p id="lab-loading" role="status">Загружаю схему…</p>
+        <div id="lab-error" role="alert" hidden>
+          <span id="lab-error-text"></span>
+          <button id="lab-location" class="button" type="button" hidden>К ошибке</button>
+          <button id="lab-reload" class="button" type="button" hidden>Повторить загрузку</button>
+        </div>
+        <div id="lab-content" hidden>
+          <h3>Цель работы</h3>
+          <p id="lab-instruction" class="objective"></p>
+          <ol id="lab-steps"></ol>
+          <p id="lab-credits" class="hardware-credits"></p>
+          <details class="hardware-history" id="lab-history">
+            <summary id="lab-record"></summary>
+            <label>Открыть попытку <select id="lab-attempt"></select></label>
+            <label>Моё объяснение. Как сигнал прошёл от программы до устройства?
+              <textarea rows="2" maxlength="600" id="lab-reflection"></textarea>
+            </label>
+            <button type="button" class="button quiet" id="lab-reflect">Сохранить объяснение</button>
+            <span id="lab-reflected" role="status"></span>
+          </details>
+          <div id="lab-guide">
+            <div class="lab-table-wrap" id="lab-inputs" hidden>
+              <p class="experiment-note" id="lab-fill" hidden>Впишите свои предположения вместо вопросов или оставьте поля пустыми. Таблица сохраняется вместе с работой. Ответы в ней не оцениваются.</p>
+              <table aria-label="Таблица опыта"><thead></thead><tbody></tbody></table>
+            </div>
+            <fieldset id="lab-forecast">
+              <legend id="lab-question"></legend>
+              <p class="experiment-note">Сделайте прогноз для условий вопроса. Он сохранится отдельно и не повлияет на зачёт.</p>
+              <p class="experiment-note" id="lab-old-question" hidden>Вопрос изменился. Предыдущий выбор остался в истории.</p>
+              <div id="lab-choices"></div>
+            </fieldset>
+            <p id="lab-verdict" role="status"></p>
+            <p id="lab-observation"></p>
+            <p id="lab-check-observation" hidden></p>
+            <p id="lab-explanation" hidden></p>
+            <details id="lab-about">
+              <summary>Как проходит сигнал?</summary>
+              <p>Восемь выводов P0–P7 делят один байт регистра. Правый бит отвечает за P0, третий справа — за P2. Примерьте разные байты в таблице ниже.</p>
+              <div id="lab-mask-buttons" class="actions" role="group" aria-label="Байты для сравнения">
+                <button type="button" class="button" aria-pressed="true" value="1">1</button>
+                <button type="button" class="button" aria-pressed="false" value="4">4</button>
+                <button type="button" class="button" aria-pressed="false" value="5">1 ИЛИ 4</button>
+              </div>
+              <p id="lab-mask" role="status"></p>
+              <p>Единица в DIR назначает выход. OUT задаёт уровень на выходе. По IN читают уровень, по GPIO_CONNECTED узнают, есть ли провод. Ноль на входе возможен и при обрыве, и у подключённого датчика.</p>
+              <p>Один такт стенда длится 10 мс. Сначала приходят входные данные. Затем работает программа. На границе такта устройства принимают записи, и в истории появляется снимок.</p>
+              <p>В Python границу задаёт <code>vc.vsync()</code>. Нормальное завершение программы тоже даёт итоговый снимок. В ассемблере шаг выполняет одну команду. Такт заканчивается на <code>WAIT</code>, на <code>HALT</code> или после 256 команд. <code>WAIT</code> позволяет продолжить, <code>HALT</code> завершает программу.</p>
+            </details>
+          </div>
+          <div class="cpu-panels">
+            <section class="cpu-panel" aria-labelledby="lab-board-title">
+              <div class="cpu-heading">
+                <h3 id="lab-board-title">Схема</h3>
+                <span id="lab-clock"></span>
+              </div>
+              <fieldset id="lab-tools">
+                <legend>Соберите схему или верните заготовку</legend>
+                <div class="actions">
+                  <button type="button" id="lab-template" class="button">Исходный набор</button>
+                  <button type="button" id="lab-clear" class="button">Собрать с нуля</button>
+                  <button type="button" id="lab-undo" class="button quiet">Отменить правку</button>
+                </div>
+                <div class="actions">
+                  <select id="lab-module-type" aria-label="Тип модуля"></select>
+                  <input id="lab-module-name" aria-label="Имя модуля" placeholder="Имя модуля" maxlength="48" autocomplete="off">
+                  <button type="button" id="lab-add" class="button">Добавить</button>
+                </div>
+              </fieldset>
+              <label class="experiment-note"><input type="checkbox" id="lab-more"> Показать все выводы</label>
+              <div class="cpu-heading">
+                <span id="lab-wire-instruction" role="status"></span>
+                <button type="button" class="button quiet" id="lab-cancel-wire" hidden>Отменить выбор</button>
+              </div>
+              <div id="lab-board">
+                <svg id="lab-lines" aria-hidden="true"></svg>
+                <div id="lab-ports" role="group" aria-label="Выводы компьютера"></div>
+                <div id="lab-modules" role="group" aria-label="Модули схемы"></div>
+              </div>
+              <p id="lab-issues" role="status" class="experiment-warning" hidden></p>
+              <table id="lab-wire-table" aria-label="Провода и сигналы">
+                <thead><tr><th scope="col">Провод</th><th scope="col">Направление и уровень</th><th scope="col">Действие</th></tr></thead>
+                <tbody id="lab-wires"></tbody>
+              </table>
+            </section>
+            <div>
+              <section class="cpu-panel" aria-labelledby="lab-code-title">
+                <div class="cpu-heading">
+                  <h3 id="lab-code-title">Программа</h3>
+                  <span id="lab-filename" class="experiment-note"></span>
+                </div>
+                <details id="lab-operations" hidden>
+                  <summary>Команды и примеры на Python</summary>
+                  <dl id="lab-operation-list"></dl>
+                </details>
+                <textarea id="lab-code" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="lab-code-title"></textarea>
+                <div class="cpu-heading">
+                  <span id="lab-status" role="status"></span>
+                  <span id="lab-save-state" class="experiment-note"></span>
+                </div>
+                <p id="lab-event" role="status" class="experiment-note"></p>
+                <div class="actions">
+                  <button type="button" id="lab-run" class="button primary">Запустить</button>
+                  <button type="button" id="lab-frame" class="button">Один такт</button>
+                  <button type="button" id="lab-step" class="button" hidden>Одна команда</button>
+                  <button type="button" id="lab-pause" class="button">Пауза</button>
+                  <button type="button" id="lab-continue" class="button">Продолжить</button>
+                  <button type="button" id="lab-stop" class="button">Остановить</button>
+                  <button type="button" id="lab-check" class="button check">Проверить</button>
+                </div>
+                <div id="lab-replay-tools" hidden>
+                  <label for="lab-scenario">Входы из проверки</label>
+                  <div class="actions">
+                    <select id="lab-scenario"></select>
+                    <button type="button" id="lab-replay" class="button">Повторить на паузе</button>
+                  </div>
+                  <p class="experiment-note" id="lab-replay-status"></p>
+                </div>
+                <div class="actions">
+                  <button type="button" id="lab-save" class="button quiet">Сохранить</button>
+                  <button type="button" id="lab-retry" class="button quiet">Новая попытка</button>
+                  <button type="button" id="lab-hint" class="button quiet">Подсказка</button>
+                  <button type="button" id="lab-fork" class="button quiet">Копия на свободном стенде</button>
+                </div>
+                <ol id="lab-hint-list" aria-live="polite"></ol>
+                <section id="lab-cpu" aria-labelledby="lab-cpu-heading" hidden>
+                  <h4 id="lab-cpu-heading">Процессор внутри такта</h4>
+                  <p id="lab-cpu-progress"></p>
+                  <p id="lab-cpu-context" class="experiment-note"></p>
+                  <p id="lab-interrupt" hidden></p>
+                  <button type="button" id="lab-cpu-goto" class="button quiet">К следующей инструкции</button>
+                  <table id="lab-cpu-trace" aria-label="Последние команды процессора">
+                    <thead><tr><th scope="col">Шаг</th><th scope="col">Строка</th><th scope="col">Команда</th><th scope="col">A</th><th scope="col">Прерывание</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </section>
+              </section>
+              <section class="cpu-panel" aria-labelledby="lab-signals-title">
+                <div class="cpu-heading">
+                  <h3 id="lab-signals-title">Сигналы</h3>
+                  <button type="button" class="button quiet" id="lab-live" hidden>К текущему такту</button>
+                </div>
+                <p id="lab-no-data" class="experiment-note">Запустите программу по тактам. Выберите провод в таблице, чтобы увидеть его значение.</p>
+                <div id="lab-readings" hidden>
+                  <p id="lab-signal-summary"></p>
+                  <div class="lab-table-wrap">
+                  <table id="lab-registers" aria-label="Биты регистров">
+                    <thead><tr><th scope="col">Байт</th><th scope="col">7</th><th scope="col">6</th><th scope="col">5</th><th scope="col">4</th><th scope="col">3</th><th scope="col">2</th><th scope="col">1</th><th scope="col">0</th><th scope="col">Число</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                  </div>
+                  <label for="lab-line">Диаграмма вывода</label>
+                  <select id="lab-line"></select>
+                  <svg id="lab-wave" viewBox="0 0 480 94" role="img" aria-labelledby="lab-signal-summary"></svg>
+                  <p id="lab-pulse-window" class="experiment-note" hidden></p>
+                  <label for="lab-timeline">Выберите такт</label>
+                  <input type="range" min="0" max="0" id="lab-timeline">
+                  <p id="lab-history-info" class="experiment-note"></p>
+                  <label id="lab-earlier" hidden><input type="checkbox" id="lab-previous"> Показать предыдущий запуск</label>
+                  <p id="lab-comparison" class="experiment-note" hidden></p>
+                  <div id="lab-devices"></div>
+                  <section id="lab-uart" aria-labelledby="lab-queue-title" hidden>
+                    <h4 id="lab-queue-title">Очереди контроллера UART</h4>
+                    <p class="experiment-note">Первым выйдет байт слева. Терминал забирает один байт за два такта.</p>
+                    <div id="lab-rx"></div>
+                    <div id="lab-tx"></div>
+                    <p id="lab-uart-status"></p>
+                    <p id="lab-terminal"></p>
+                  </section>
+                  <h4 id="lab-bus-title" hidden></h4>
+                  <ol id="lab-bus" aria-label="Обмен данными"></ol>
+                </div>
+              </section>
+            </div>
+          </div>
+          <section class="cpu-panel" id="lab-verification" aria-labelledby="lab-check-title" hidden>
+            <h3 id="lab-check-title" tabindex="-1">Проверка работы схемы</h3>
+            <p id="lab-stale" class="experiment-warning" hidden>Код или схема изменились после проверки. Проверьте новую версию.</p>
+            <p id="lab-check-message" role="status"></p>
+            <table id="lab-check-table" aria-labelledby="lab-check-title">
+              <thead><tr><th scope="col">Наблюдение</th><th scope="col">Вход</th><th scope="col">Получилось</th><th scope="col">Проверка</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <button type="button" class="button check" id="lab-next" hidden>Решить новую задачу</button>
+          </section>
+          <details class="cpu-panel" id="lab-project">
+            <summary>Сохранить схему и программу в «Моих проектах»</summary>
+            <label for="lab-note">Описание проекта по желанию. Проверьте текст перед передачей работы.</label>
+            <button type="button" class="button quiet" id="lab-copy-note">Вставить моё объяснение</button>
+            <textarea id="lab-note" maxlength="600" rows="3"></textarea>
+            <button type="button" class="button" id="lab-portfolio">Сохранить в портфолио</button>
+            <p id="lab-saved" role="status"></p>
+          </details>
+        </div>
+      </section>
       <section id="portfolio" class="portfolio-page" hidden aria-labelledby="portfolio-title">
         <div class="portfolio-heading">
           <div>
@@ -211,6 +703,7 @@
           </div>
         </div>
         <p class="portfolio-explainer">Проекты и переносимые пакеты остаются на этом компьютере. В пакет попадут исходники и ресурсы, без прогресса и журналов. Запускайте импортированный код только после просмотра.</p>
+        <p id="portfolio-assessment-prompt" class="portfolio-explainer" role="status" hidden></p>
         <section class="sample-projects" aria-labelledby="sample-projects-title">
           <h3 id="sample-projects-title">Готовые образцы</h3>
           <p>Импортируйте проект в свою папку, посмотрите код и измените его. В образцах нет внешних изображений или звуков; код распространяется под MIT.</p>
@@ -220,7 +713,7 @@
           <h3>Создать проект</h3>
           <label>Название <input id="new-project-title" maxlength="80" required></label>
           <label>Описание <textarea id="new-project-description" maxlength="2000" rows="2"></textarea></label>
-          <label>Навыки через запятую <input id="new-project-skills" maxlength="500" placeholder="графика, циклы, звук"></label>
+          <label>Темы проекта через запятую <input id="new-project-skills" maxlength="500" placeholder="графика, циклы, звук"></label>
           <button class="button primary" type="submit">Создать папку проекта</button>
         </form>
         <div class="portfolio-transfer">
@@ -231,10 +724,231 @@
         <label class="inspector-toggle"><input id="portfolio-inspector" type="checkbox"> Записывать снимки памяти в следующем запуске</label>
         <div id="portfolio-feedback" class="feedback" role="status" aria-live="polite"></div>
         <pre id="portfolio-run-output" class="output" aria-label="Вывод программы проекта"><code></code></pre>
+        <div id="portfolio-inspector-slot"></div>
         <div id="portfolio-list" class="portfolio-list"></div>
       </section>
       <div id="global-error" class="global-error" role="alert" hidden></div>
     </main>
   </div>
+  </div>
+  <dialog id="export-dialog" class="assessment-dialog" aria-labelledby="export-title" aria-describedby="export-about">
+    <p class="eyebrow">ОБМЕН ПРОЕКТАМИ</p>
+    <h2 id="export-title">Какие файлы отправить?</h2>
+    <p id="export-description"></p>
+    <p id="export-about">Проверьте код, описание и ресурсы на личные данные. Снимите отметки с лишних файлов.
+      Убедитесь, что программе хватит оставшихся ресурсов. Прогресс, журнал и диск останутся на компьютере.</p>
+    <fieldset id="export-files"><legend>Файлы проекта</legend></fieldset>
+    <p id="export-size" aria-live="polite"></p>
+    <p class="inspector-note">Помощник создаст project.json с описанием и manifest.json со списком и контрольными суммами файлов.</p>
+    <p id="export-error" class="feedback error" role="alert"></p>
+    <div class="portfolio-card-actions">
+      <button id="export-confirm" class="button primary" type="button">Скачать .vcproject</button>
+      <button id="export-cancel" class="button" type="button" autofocus>Отмена</button>
+    </div>
+  </dialog>
+  <dialog id="assessment-dialog" class="assessment-dialog" aria-labelledby="assessment-title" aria-describedby="assessment-about">
+    <form id="assessment-form">
+      <p class="eyebrow">САМООЦЕНКА · МОИ ПРОЕКТЫ</p>
+      <h2 id="assessment-title"></h2>
+      <p id="assessment-about">Выберите навык, который Вы применили в коде. Ответы останутся в Вашей учебной папке и не попадут в пакет проекта. Самооценка показывается отдельно от автоматической проверки.</p>
+      <label for="assessment-skill">Навык курса</label>
+      <select id="assessment-skill" required></select>
+      <p id="assessment-changed" role="status" hidden>Проект изменился после самооценки. Проверьте ответы и сохраните их для текущей версии.</p>
+      <label for="assessment-where">Где в коде Вы применили этот навык и что сделали?</label>
+      <textarea id="assessment-where" required maxlength="600" rows="3" aria-describedby="assessment-limit"></textarea>
+      <label for="assessment-why">Почему это сработало?</label>
+      <textarea id="assessment-why" required maxlength="600" rows="3" aria-describedby="assessment-limit"></textarea>
+      <p id="assessment-limit">До 600 символов в каждом ответе. Если отозвать самооценку, код и результаты проверок останутся.</p>
+      <div id="assessment-status" class="feedback" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button id="assessment-save" type="submit" class="button primary">Сохранить самооценку</button>
+        <button id="assessment-remove" type="button" class="button quiet" hidden>Отозвать самооценку</button>
+        <button id="assessment-close" type="button" class="button">Закрыть</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workshop-dialog" class="experiment" aria-labelledby="workshop-title" aria-describedby="workshop-instruction">
+    <header class="experiment-heading">
+      <div>
+        <p id="workshop-step" class="eyebrow"></p>
+        <h2 id="workshop-title" tabindex="-1"></h2>
+      </div>
+      <button id="workshop-close" type="button" class="button">К уроку</button>
+    </header>
+    <div class="experiment-body">
+      <p id="workshop-instruction"></p>
+      <p id="workshop-unavailable" class="experiment-warning" role="alert" hidden></p>
+      <div id="workshop-layout" class="experiment-layout">
+        <section aria-labelledby="workshop-editor-label">
+          <label for="workshop-code" id="workshop-editor-label"></label>
+          <p class="experiment-note" id="workshop-editor-note"></p>
+          <textarea id="workshop-code" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="workshop-editor-note workshop-status"></textarea>
+          <div class="experiment-meta">
+            <span id="workshop-status" role="status"></span>
+            <button type="button" class="button quiet" id="workshop-save">Сохранить</button>
+          </div>
+          <fieldset id="workshop-forecast">
+            <legend id="workshop-question"></legend>
+            <div id="workshop-choices"></div>
+            <p class="experiment-note">Можно ошибаться. Прогноз не влияет на оценку.</p>
+          </fieldset>
+          <div class="actions">
+            <button type="button" id="workshop-predict" class="button">Сохранить прогноз</button>
+            <button type="button" id="workshop-run" class="button primary">Запустить опыт</button>
+          </div>
+          <div id="workshop-hints" hidden>
+            <button type="button" id="workshop-hint" class="button" aria-controls="workshop-hint-list"></button>
+            <ol id="workshop-hint-list" aria-live="polite" aria-relevant="additions"></ol>
+          </div>
+        </section>
+        <section aria-labelledby="workshop-observations">
+          <h3 id="workshop-observations" tabindex="-1">Что произошло?</h3>
+          <p id="workshop-expected" class="experiment-note"></p>
+          <div id="workshop-result" hidden>
+            <p id="workshop-changed" class="experiment-warning" hidden>Ниже результат прошлого запуска. Запустите опыт ещё раз.</p>
+            <p id="workshop-message" role="status"></p>
+            <p id="workshop-verdict"></p>
+            <p id="workshop-details" hidden></p>
+            <table id="workshop-table" aria-labelledby="workshop-observations">
+              <thead><tr><th scope="col">Что наблюдаем</th><th scope="col">Вход или начало</th><th scope="col">Получилось</th><th scope="col">Проверка</th></tr></thead>
+              <tbody id="workshop-rows"></tbody>
+            </table>
+            <p id="workshop-explanation"></p>
+            <div class="actions">
+              <button type="button" id="workshop-next" class="button check"></button>
+              <button type="button" id="workshop-finish" class="button check">Вернуться к уроку</button>
+            </div>
+            <section id="workshop-apply" aria-labelledby="workshop-apply-title" hidden>
+              <h4 id="workshop-apply-title">В своём проекте</h4>
+              <p id="workshop-application"></p>
+              <ul id="workshop-applications" class="assessment-list" aria-label="Ваши самооценки"></ul>
+              <button type="button" class="button" id="workshop-projects">Перейти в «Мои проекты»</button>
+            </section>
+          </div>
+        </section>
+      </div>
+      <div id="workshop-error" role="alert" hidden></div>
+      <div class="experiment-tools">
+        <label id="workshop-history">Ваши попытки
+          <select id="workshop-attempt"></select>
+        </label>
+        <button id="workshop-retry" type="button" class="button quiet">Новая попытка</button>
+        <button id="workshop-restart" type="button" class="button quiet">Начать с прогноза</button>
+      </div>
+      <details id="workshop-progress">
+        <summary>Прогресс опыта и папки с работами</summary>
+        <ul id="workshop-milestones"></ul>
+        <div id="workshop-folders"></div>
+        <div id="workshop-previous"></div>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="experiment-dialog" class="experiment" aria-labelledby="experiment-title">
+    <header class="experiment-heading">
+      <div>
+        <p id="experiment-step" class="eyebrow"></p>
+        <h2 id="experiment-title" tabindex="-1">Какая буква поменяет цвет?</h2>
+      </div>
+      <button id="experiment-close" class="button" type="button">К уроку</button>
+    </header>
+    <div class="experiment-body">
+      <p id="experiment-instruction"></p>
+      <p id="experiment-unavailable" class="experiment-warning" role="alert" hidden></p>
+      <div id="experiment-layout" class="experiment-layout">
+        <section aria-labelledby="experiment-editor-label">
+          <label id="experiment-editor-label" for="experiment-code">Программа опыта</label>
+          <p class="experiment-note">Черновик сохраняется автоматически в отдельном файле. Код и оценки урока останутся на месте.</p>
+          <textarea id="experiment-code" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="experiment-status"></textarea>
+          <div class="experiment-meta">
+            <span id="experiment-status" role="status"></span>
+            <button type="button" class="button quiet" id="experiment-save">Сохранить</button>
+          </div>
+          <fieldset id="experiment-forecast">
+            <legend>Ваш прогноз</legend>
+            <label><input type="radio" name="experiment-prediction" value="left">Только А</label>
+            <label><input type="radio" name="experiment-prediction" value="right">Только Б</label>
+            <label><input type="radio" name="experiment-prediction" value="both">Обе буквы</label>
+            <label><input type="radio" name="experiment-prediction" value="unknown">Пока не знаю</label>
+            <p class="experiment-note">Прогноз не влияет на оценку. Сохраните его перед запуском.</p>
+          </fieldset>
+          <div class="actions">
+            <button type="button" id="experiment-predict" class="button">Сохранить прогноз</button>
+            <button type="button" id="experiment-run" class="button primary">Запустить опыт</button>
+          </div>
+          <div id="experiment-hints" hidden>
+            <button type="button" id="experiment-hint" class="button" aria-controls="experiment-hint-list">Подсказка 1 из 3</button>
+            <ol id="experiment-hint-list" aria-live="polite" aria-relevant="additions"></ol>
+          </div>
+        </section>
+        <section aria-labelledby="experiment-display">
+          <h3 id="experiment-display">Две клетки экрана</h3>
+          <p class="experiment-note" id="experiment-geometry"></p>
+          <div id="experiment-screen" class="experiment-screen"></div>
+          <div id="experiment-before">
+            <table id="experiment-origin">
+              <caption>На каждую букву отведено 4 байта</caption>
+              <thead>
+                <tr><th scope="col">Буква</th><th scope="col">Код 1</th><th scope="col">Код 2</th><th scope="col">Цвет</th><th scope="col">Фон</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">А</th><td>16</td><td>4</td><td>7</td><td>0</td></tr>
+                <tr><th scope="row">Б</th><td>17</td><td>4</td><td>7</td><td>0</td></tr>
+              </tbody>
+            </table>
+            <p id="experiment-orientation"></p>
+            <p class="experiment-note">Сравним память в конце двух программ. Исходный пример только рисует буквы. Ваша программа может их изменить.</p>
+          </div>
+          <div id="experiment-result" tabindex="-1" hidden>
+            <p id="experiment-changed" class="experiment-warning" hidden>Программа изменена после запуска. Ниже показан предыдущий результат. Запустите опыт ещё раз.</p>
+            <p id="experiment-message" role="status"></p>
+            <p id="experiment-verdict"></p>
+            <p id="experiment-details" hidden></p>
+            <div id="experiment-bytes"></div>
+            <div id="experiment-observe" hidden>
+              <p id="experiment-question">В какой ячейке значение изменилось? Считайте от начала пары.</p>
+              <div id="experiment-offsets" role="group" aria-labelledby="experiment-question"></div>
+              <p id="experiment-observation" role="status"></p>
+            </div>
+            <p id="experiment-explanation"></p>
+            <details id="experiment-inspect" hidden>
+              <summary>Как компьютер читает эту клетку?</summary>
+              <label for="experiment-byte">Выберите байт в паре букв</label>
+              <select id="experiment-byte"></select>
+              <div id="experiment-decoded" aria-live="polite"></div>
+            </details>
+            <p id="experiment-run-id" class="experiment-note"></p>
+            <div class="actions">
+              <button type="button" id="experiment-next" class="button check">Дальше</button>
+              <button type="button" id="experiment-finish" class="button check">Вернуться к уроку</button>
+            </div>
+            <section id="experiment-apply" hidden aria-labelledby="experiment-apply-title">
+              <h4 id="experiment-apply-title">В своём проекте</h4>
+              <p>Попробуйте выделить цветом выбранную строку меню. В «Моих проектах» можно описать, как Вы нашли адрес нужной клетки.</p>
+              <ul id="experiment-applications" aria-label="Ваши самооценки"></ul>
+              <button type="button" class="button" id="experiment-projects">Перейти в «Мои проекты»</button>
+            </section>
+          </div>
+          <details id="experiment-address">
+            <summary>Как найти адрес клетки?</summary>
+            <p id="experiment-formula"></p>
+          </details>
+        </section>
+      </div>
+      <div id="experiment-error" role="alert" hidden></div>
+      <div class="experiment-tools">
+        <label id="experiment-history" hidden>Ваши попытки
+          <select id="experiment-attempt"></select>
+        </label>
+        <button id="experiment-retry" type="button" class="button quiet">Новая попытка</button>
+        <button id="experiment-restart" type="button" class="button quiet">Начать с прогноза</button>
+      </div>
+      <details id="experiment-progress">
+        <summary>Прогресс опыта и папки с работами</summary>
+        <ul id="experiment-milestones"></ul>
+        <div id="experiment-folders"></div>
+        <div id="experiment-previous"></div>
+      </details>
+    </div>
+  </dialog>
 </body>
 </html>

@@ -126,6 +126,10 @@ def cmd_run(args):
         return EXIT_CONFIG
     script = script.resolve()
 
+    if script.suffix.lower() == ".asm":
+        from .asm_runtime import launch
+        return launch(script, cfg.isa)
+
     from . import api
 
     sys.argv = [str(script), *args.args]
@@ -330,25 +334,33 @@ def cmd_check(args):
     from .checking import check_task
     from .learning import LearningError
 
-    cfg_path = _config.find_config()
-    if cfg_path is None:
-        say("Не найдена vcomputer.toml. Открой учебный проект или создай компьютер командой vcomputer init.")
-        return EXIT_CONFIG
-    root = cfg_path.parent.resolve()
-    script = Path(args.script or "main.py")
-    if not script.is_absolute():
-        script = root / script
-    script = script.resolve()
     try:
-        script.relative_to(root)
-    except ValueError:
-        say("Файл проверки должен находиться внутри папки компьютера.")
-        return EXIT_CONFIG
-    try:
-        result = check_task(args.task_id, script, root, timeout=args.timeout)
-    except (LearningError, OSError, subprocess.SubprocessError) as e:
-        result = {"passed": False, "code": EXIT_CONFIG, "message": str(e)}
-    result["progress_saved"] = _record_learning_check(args.task_id, script, root, result)
+        cfg_path = _config.find_config()
+        if cfg_path is None:
+            raise LearningError("Не найден vcomputer.toml. Откройте учебный проект или создайте компьютер командой vcomputer init.")
+        root = cfg_path.parent.resolve()
+        script = (root / (args.script or _config.load(cfg_path).run_main)).resolve()
+        if not script.is_relative_to(root):
+            raise LearningError("Файл проверки должен находиться внутри папки компьютера.")
+        if args.task_id.startswith("board_"):
+            from .learning.laboratory import check_project
+            result = check_project(args.task_id, script, _config.load(cfg_path), args.timeout)
+        elif args.task_id.startswith("asm_"):
+            from .asm_course import check_source
+            if script.suffix.lower() != ".asm":
+                raise LearningError("Для этого задания нужен файл .asm.")
+            if script.stat().st_size > 2 * 1024 * 1024:
+                raise LearningError("Размер программы должен быть не больше 2 МиБ.")
+            result = check_source(args.task_id, script.read_bytes().decode("utf-8"), args.timeout)
+        else:
+            if script.suffix.lower() == ".asm":
+                raise LearningError("Для этого задания нужен файл Python.")
+            result = check_task(args.task_id, script, root, timeout=args.timeout)
+    except (LearningError, OSError, subprocess.SubprocessError, _config.ConfigError, ValueError) as e:
+        result = {"task_id": args.task_id, "passed": False, "code": EXIT_CONFIG,
+                  "message": str(e), "progress_saved": False}
+    else:
+        result["progress_saved"] = _record_learning_check(args.task_id, script, root, result)
     if args.json:
         say(json.dumps(result, ensure_ascii=False), sys.stdout)
     else:
@@ -357,6 +369,91 @@ def cmd_check(args):
         if result.get("details"):
             say(result["details"], sys.stderr)
     return int(result.get("code", EXIT_PROGRAM if not result.get("passed") else EXIT_OK))
+
+
+# --- обмен проектами -------------------------------------------------------------
+
+def _project_message(message, stream=None):
+    """Названия и пути из чужого пакета выводим без управляющих символов терминала."""
+    say("".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in message), stream)
+
+
+def cmd_pack(args):
+    """Сначала показать состав. Создание пакета требует явного имени нового файла."""
+    from .project_exchange import ProjectError, pack_folder, preview_folder
+
+    try:
+        folder = args.project.expanduser()
+        preview = preview_folder(folder)
+        optional = {row["path"] for row in preview["files"] if not row["required"]}
+        excluded = [Path(name.replace("\\", "/")).as_posix() for name in args.exclude]
+        if not set(excluded) <= optional:
+            raise ProjectError("В --exclude укажите относительный путь к дополнительному файлу из списка.")
+        _project_message(f"Состав пакета «{preview['title']}»", sys.stdout)
+        _project_message(f"Файл запуска — {preview['entry']} ({preview['language']}).", sys.stdout)
+        if preview.get("isa_version"):
+            _project_message(f"Версия набора команд — {preview['isa_version']}.", sys.stdout)
+        if preview.get("circuit"):
+            _project_message(f"Профиль {preview['device_profile']}. Устройства — "
+                             f"{', '.join(preview['required_devices']) or 'нет'}.", sys.stdout)
+        _project_message(f"Минимальная версия Virtual Computer — {preview['minimum_vcomputer']}.", sys.stdout)
+        for row in preview["files"]:
+            if row["path"] in excluded:
+                continue
+            mark = ", обязательный" if row["required"] else ""
+            _project_message(f"  {row['path']} ({row['size']} байт{mark})", sys.stdout)
+        if args.output is None:
+            say("Это предварительный просмотр. Чтобы сохранить пакет, добавьте --output ИМЯ.vcproject.", sys.stdout)
+            return EXIT_OK
+
+        output = args.output.expanduser()
+        if output.suffix.casefold() != ".vcproject":
+            raise ProjectError("Укажите для --output имя с расширением .vcproject.")
+        package = pack_folder(folder, fingerprint=preview["fingerprint"], exclude=excluded)
+        try:
+            with output.open("xb") as stream:
+                stream.write(package)
+        except FileExistsError:
+            raise ProjectError("Файл пакета уже существует. Выберите другое имя.") from None
+    except (OSError, ProjectError, RuntimeError) as error:
+        _project_message(f"Не удалось упаковать проект. {error}")
+        return EXIT_CONFIG
+    _project_message(f"Пакет сохранён в {output}", sys.stdout)
+    return EXIT_OK
+
+
+def cmd_unpack(args):
+    """Проверить и распаковать пакет, не исполняя присланный код."""
+    from .project_exchange import MAX_PACKAGE_BYTES, ProjectError, unpack_folder
+
+    try:
+        package = args.package.expanduser()
+        destination = args.directory.expanduser()
+        if not package.is_file():
+            raise ProjectError("Укажите существующий файл .vcproject.")
+        if destination.exists() or destination.is_symlink():
+            raise ProjectError("Папка назначения уже существует. Выберите новое имя.")
+        with package.open("rb") as stream:
+            data = stream.read(MAX_PACKAGE_BYTES + 1)
+        if len(data) > MAX_PACKAGE_BYTES:
+            raise ProjectError(f"Размер пакета превышает {MAX_PACKAGE_BYTES // (1024 * 1024)} МиБ.")
+        project = unpack_folder(data, destination)
+    except (OSError, ProjectError, RuntimeError) as error:
+        _project_message(f"Не удалось распаковать проект. {error}")
+        return EXIT_CONFIG
+    _project_message(f"Проект «{project['title']}» распакован в {destination}.", sys.stdout)
+    _project_message(f"Файл запуска — {project['entry']} ({project['language']}).", sys.stdout)
+    if project.get("isa_version"):
+        _project_message(f"Версия набора команд — {project['isa_version']}.", sys.stdout)
+    if project.get("circuit"):
+        _project_message(f"Профиль {project['device_profile']}. Устройства — "
+                         f"{', '.join(project['required_devices']) or 'нет'}.", sys.stdout)
+    _project_message(f"Требуется Virtual Computer {project['minimum_vcomputer']} или новее.", sys.stdout)
+    say("Программа не запускалась. Перед запуском изучите исходники.", sys.stdout)
+    for name in project["files"]:
+        if name.casefold().endswith((".py", ".asm")) or name == project.get("circuit"):
+            _project_message(f"  {destination / name}", sys.stdout)
+    return EXIT_OK
 
 
 # --- info ------------------------------------------------------------------------
@@ -556,10 +653,22 @@ def build_parser():
 
     pcheck = sub.add_parser("check", help="проверить решение учебного задания")
     pcheck.add_argument("task_id", help="идентификатор задания, указанный в уроке")
-    pcheck.add_argument("--script", help="файл ученика (по умолчанию main.py)")
+    pcheck.add_argument("--script", help="файл ученика .py или .asm (по умолчанию [run].main)")
     pcheck.add_argument("--timeout", type=float, default=15, help="ограничение времени проверки в секундах")
     pcheck.add_argument("--json", action="store_true", help="вывести структурированный результат JSON")
     pcheck.set_defaults(func=cmd_check)
+
+    pack = sub.add_parser("pack", help="показать состав проекта или сохранить пакет .vcproject")
+    pack.add_argument("project", metavar="PROJECT", type=Path, help="папка проекта Python или ассемблера")
+    pack.add_argument("--output", metavar="FILE", type=Path, help="новый файл с расширением .vcproject")
+    pack.add_argument("--exclude", metavar="RELATIVE", action="append", default=[],
+                      help="пропустить дополнительный файл по относительному пути, можно повторять")
+    pack.set_defaults(func=cmd_pack)
+
+    unpack = sub.add_parser("unpack", help="распаковать проект в новую папку без запуска кода")
+    unpack.add_argument("package", metavar="PACKAGE", type=Path, help="файл .vcproject")
+    unpack.add_argument("directory", metavar="DIRECTORY", type=Path, help="имя новой папки")
+    unpack.set_defaults(func=cmd_unpack)
 
     pn = sub.add_parser("info", help="настройки и сведения о компьютере")
     pn.set_defaults(func=cmd_info)

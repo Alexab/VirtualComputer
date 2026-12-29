@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import markdown
 
@@ -26,7 +27,7 @@ try:
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
 
-from common import INSTALLER, ROOT, say
+from common import INSTALLER, ROOT, fail, say
 
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
@@ -152,11 +153,20 @@ def build_map() -> dict[str, str]:
         "docs/guide.md": "guide.html",
         "docs/plan.md": "plan.html",
         "docs/first-run.md": "first-run.html",
+        "docs/project-exchange.md": "project-exchange.html",
         "docs/parents.md": "parents.html",
         "docs/teachers.md": "teachers.html",
         "docs/pilot-protocol.md": "pilot.html",
+        "docs/experiments/two-letters.md": "two-letters.html",
+        "docs/experiments/observation.md": "observation.html",
         "docs/roadmap.md": "roadmap.html",
+        "examples/board/README.md": "board/index.html",
+        "examples/board/button.py": "board/button.py",
+        "examples/board/timer.py": "board/timer.py",
+        "examples/board/test_logic.py": "board/test_logic.py",
     }
+    for src in cfg.get("user_guide_pages", []):
+        m.setdefault(src, f"{Path(src).stem}.html")
     for src in cfg.get("python_pages", []):
         m[src] = f"python/{Path(src).stem}.html"
     for p in lesson_pages():
@@ -224,7 +234,11 @@ def _offline_quiz_html(questions: list[dict]) -> str:
 
 def _render_markdown_body(raw: str, src_rel: str, out_rel: str, mapping: dict[str, str],
                           quizzes_by_src: dict[str, list[dict]], for_pdf: bool = False) -> tuple[str, str]:
-    text = preprocess_route_markdown(raw, track="adult")
+    # У автономной книги нет переключателя маршрута. Оба пояснения должны
+    # остаться доступными, в том числе при печати.
+    if src_rel == "README.md":
+        raw = re.sub(r"(?m)^\[!\[[^]]*\]\(https?://[^)]+\)\]\([^)]+\)[ \t]*$", "", raw)
+    text = preprocess_route_markdown(raw, for_print=True)
     text = rewrite_links(text, src_rel, out_rel, mapping, for_pdf=for_pdf)
     body = markdown.markdown(
         text,
@@ -254,23 +268,31 @@ def _find_browser_for_pdf() -> str | None:
 
 def _render_pdf(html_path: Path, pdf_path: Path) -> bool:
     browser = _find_browser_for_pdf()
+    pdf_path.unlink(missing_ok=True)
     if browser:
-        res = subprocess.run(
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                "--no-sandbox",
-                f"--print-to-pdf={pdf_path}",
-                "--no-pdf-header-footer",
-                html_path.resolve().as_uri(),
-            ],
-            capture_output=True,
-            timeout=120,
-            check=False,
-        )
-        if res.returncode == 0 and pdf_path.is_file() and pdf_path.stat().st_size > 1024:
-            return True
+        # Отдельный профиль не передаёт задание печати открытому браузеру ученика.
+        with tempfile.TemporaryDirectory(prefix="vc-pdf-", ignore_cleanup_errors=True) as profile:
+            try:
+                res = subprocess.run(
+                    [
+                        browser,
+                        "--headless=new",
+                        "--disable-gpu",
+                        "--disable-background-networking",
+                        "--no-first-run",
+                        f"--user-data-dir={profile}",
+                        f"--print-to-pdf={pdf_path.resolve()}",
+                        "--no-pdf-header-footer",
+                        html_path.resolve().as_uri(),
+                    ],
+                    capture_output=True,
+                    timeout=120,
+                    check=False,
+                )
+                if res.returncode == 0 and pdf_path.is_file() and pdf_path.stat().st_size > 1024:
+                    return True
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # Попробовать Chromium из Playwright ниже.
     try:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
@@ -329,7 +351,7 @@ def build_books(out_dir: Path, mapping: dict[str, str], quizzes_by_src: dict[str
                 html_path.unlink(missing_ok=True)
                 say(f"  PDF: {pdf_path.name} ({pdf_path.stat().st_size / 1024:.0f} КиБ)")
             else:
-                say(f"  PDF пропущен (нет Chromium/Edge): {pdf_name}")
+                fail(f"не удалось напечатать {pdf_name}. Проверьте Chromium, Edge или Playwright.")
     return created
 
 
@@ -356,16 +378,24 @@ def main(argv=None) -> int:
         return (
             f'<a href="{up}index.html">Virtual Computer</a> · '
             f'<a href="{up}guide.html">Руководство программиста</a> · '
+            f'<a href="{up}processor.html">Процессор</a> · '
+            f'<a href="{up}lab.html">Лаборатория</a> · '
             f'<a href="{up}plan.html#6-учебный-трек">Уроки</a> · '
             f'<a href="{up}first-run.html">Первый запуск</a> · '
             f'<a href="{up}parents.html">Родителям</a> · '
             f'<a href="{up}teachers.html">Преподавателям</a> · '
             f'<a href="{up}pilot.html">Пилот</a> · '
+            f'<a href="{up}two-letters.html">Опыт с буквами</a> · '
             f'<a href="{up}roadmap.html">Дорожная карта</a>'
         )
 
     search_index = []
     for src_rel, out_rel in mapping.items():
+        if src_rel.endswith(".py"):
+            target = out_dir / out_rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / src_rel, target)
+            continue
         raw = (ROOT / src_rel).read_text(encoding="utf-8")
         title, body = _render_markdown_body(raw, src_rel, out_rel, mapping, quizzes_by_src, for_pdf=False)
         up = "../" * len(Path(out_rel).parent.parts)
@@ -385,7 +415,12 @@ def main(argv=None) -> int:
     )
 
     render_pdfs = bool(args.pdf) and not bool(args.no_pdf)
-    build_books(out_dir, mapping, quizzes_by_src, render_pdfs=render_pdfs)
+    books = build_books(out_dir, mapping, quizzes_by_src, render_pdfs=render_pdfs)
+    if books:
+        index = out_dir / "index.html"
+        links = " · ".join(f'<a href="{book.name}">{title} (PDF)</a>'
+                           for book, title in zip(books, ("Руководство", "Курс и лабораторные работы")))
+        index.write_text(index.read_text(encoding="utf-8").replace("</nav>", f" · {links}</nav>", 1), encoding="utf-8")
     say(f"Документация: {len(mapping)} страниц -> {out_dir}")
     return 0
 

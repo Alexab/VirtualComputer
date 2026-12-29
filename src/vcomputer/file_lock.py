@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import os
-from pathlib import Path
-import shutil
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 if os.name == "nt":
     import msvcrt
@@ -113,17 +112,19 @@ def atomic_write_bytes(path: Path | str, data: bytes, *, backup_suffix: str | No
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     if backup_suffix and target.exists():
-        try:
-            shutil.copy2(target, target.with_suffix(backup_suffix))
-        except OSError:
-            pass
+        # Не обнуляем прежнюю копию при сбое записи. При нехватке места
+        # исходный файл останется на месте, а вызывающий код сообщит об ошибке.
+        atomic_write_bytes(target.with_suffix(backup_suffix), target.read_bytes())
 
     temp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="wb",
             dir=target.parent,
-            prefix=f".{target.name}.",
+            # Имя архива снимка уже содержит 64 символа хеша. Повторять его
+            # во временном имени нельзя: итоговый путь может помещаться в
+            # ограничение Windows, а промежуточный оказаться длиннее.
+            prefix=".vc-",
             suffix=".tmp",
             delete=False,
         ) as handle:

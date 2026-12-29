@@ -1,11 +1,27 @@
 import { $, formatActivityTime } from "./dom.js";
 import { state } from "./api.js";
 
+// Старые списки сохраняются при обновлении, но не содержат версии проверенных условий.
+export function unitStatus(unit, evidence = []) {
+  const checks = evidence.filter(row => row.id === unit.id && row.source ===
+    (unit.category === "project" ? "project" : "lesson"));
+  const current = checks.filter(row => !row.previous_version);
+  const mastered = unit.category !== "project" && current.some(row => row.stage === "transfer");
+  const practice = unit.category === "project" ? "technical" : "practice";
+  const completed = mastered || current.some(row => row.stage === practice);
+  const history = checks.length > current.length || Boolean((unit.mastered && !mastered) || (unit.completed && !completed));
+  return { completed, mastered, history };
+}
+
 export function renderUnits(onSelectUnit) {
   const nav = $("units");
   nav.replaceChildren();
-  const completed = state.units.filter((unit) => unit.completed).length;
-  $("progress-count").textContent = `${completed} / ${state.units.length} · ${state.progress ? state.progress.mastered.length : 0} подтверждено`;
+  const results = state.units.map(unit => unitStatus(unit, state.progress?.evidence));
+  const completed = results.filter(result => result.completed).length;
+  const confirmed = results.filter(result => result.mastered).length;
+  const archived = results.filter(result => result.history && !result.completed).length;
+  $("progress-count").textContent = `${completed} / ${state.units.length} · ${confirmed} подтверждено` +
+    (archived ? ` · в истории ${archived}` : "");
   let lastCategory = null;
   const categories = {
     python: "Основы Python",
@@ -21,31 +37,104 @@ export function renderUnits(onSelectUnit) {
       nav.append(heading);
       lastCategory = unit.category;
     }
+    const result = results[index];
     const button = document.createElement("button");
-    button.className = `unit-button${unit.completed ? " done" : ""}${unit.mastered ? " mastered" : ""}`;
+    button.className = `unit-button${result.completed ? " done" : ""}${result.mastered ? " mastered" : ""}`;
     button.type = "button";
     button.disabled = state.codeLoading || state.routeLoading;
     button.setAttribute("aria-current", unit.id === state.active ? "step" : "false");
     const number = document.createElement("span");
     number.className = "unit-number";
-    number.textContent = String(index + 1);
+    number.textContent = String(unit.position || index + 1);
+    if (unit.lesson_number) {
+      button.title = `Шаг ${number.textContent} маршрута · Урок ${unit.lesson_number} основного курса`;
+      number.setAttribute("aria-label", button.title);
+    }
     const title = document.createElement("span");
     title.className = "unit-title";
     title.textContent = unit.title;
     const check = document.createElement("span");
     check.className = "unit-check";
-    check.textContent = unit.mastered ? "★" : unit.completed ? "✓" : "";
+    check.textContent = result.mastered ? "★" : result.completed ? "✓" : result.history ? "↺" : "";
+    const label = result.mastered ? "Решена новая задача" : result.completed
+      ? unit.category === "project" ? "Проверен запуск" : "Практика выполнена"
+      : result.history ? "Зачёт сохранён в истории. Можно проверить текущую версию."
+      : unit.viewed ? "Материал открыт" : "Ещё не открыто";
+    check.setAttribute("aria-label", label);
+    check.title = label;
     button.append(number, title, check);
     button.addEventListener("click", () => onSelectUnit(unit.id));
     nav.append(button);
   });
 }
 
+export function skillApplications(entries, skillId) {
+  return (entries || []).filter((item) => item.skill_id === skillId).map((item) => {
+    const teacher = item.source === "teacher";
+    return {
+      changed: item.changed,
+      text: item.changed ? `«${item.title}» — проект изменён после ${teacher ? "отзыва" : "самооценки"}`
+        : `Применён в проекте «${item.title}» · ${teacher ? "отзыв преподавателя" : "самооценка"}`,
+    };
+  });
+}
+
+export function skillStatus(skill, progress) {
+  const entries = (progress.evidence || []).filter(row => row.skills?.includes(skill));
+  const checks = entries.filter(row => row.stage !== "applied");
+  const valid = checks.filter(row => !row.previous_version);
+  const recent = valid.find(row => row.stage === "transfer") ||
+    valid.find(row => row.stage === "practice") || valid[0] || checks[0];
+  const history = progress.practiced_skills?.includes(skill) || progress.mastered_skills?.includes(skill);
+  // Оценки проектов портфолио есть и в общей сводке, и в project_assessments.
+  const applications = skillApplications(progress.project_assessments, skill);
+  for (const row of entries.filter(entry => entry.stage === "applied")) {
+    if (progress.project_assessments?.some(item => item.project_id === row.id && item.skill_id === skill)) continue;
+    applications.push({ text: row.title + " · " + evidenceLabel(row), changed: Boolean(row.changed),
+      previous: Boolean(row.previous_version) });
+  }
+  const applied = applications.some(item => !item.changed && !item.previous);
+  const practiced = Boolean(recent && !recent.previous_version && ["practice", "transfer"].includes(recent.stage));
+  const status = practiced ? (recent.stage === "transfer" ? "Подтверждён" : "В практике")
+    : valid.length ? "Есть наблюдение" : applied ? "Есть оценка проекта"
+    : history || recent || applications.length ? "Есть в истории" : "Впереди";
+  return { status, practiced, recent, applications };
+}
+
+export function evidenceLabel(item) {
+  const sources = { lesson: "Урок", project: "Проект", workshop: "Опыт", experiment: "Опыт с буквами",
+    cpu: "Процессор", lab: "Виртуальный стенд", self: "Самооценка", teacher: "Отзыв преподавателя" };
+  const stages = { practice: "практика", transfer: "новая задача", applied: "применение",
+    predict: "наблюдение", technical: "запуск и записка" };
+  const language = { asm: "Ассемблер", python: "Python" }[item.language];
+  const route = { junior: "детский маршрут", adult: "взрослый маршрут" }[item.track];
+  const openedReview = item.full_solution || (item.source === "lesson" && item.hints_used === 3);
+  const help = openedReview ? "открыт разбор" : item.assisted ? "с подсказками"
+    : item.assisted === false ? "без открытых подсказок" : "";
+  const stage = item.source === "lesson" && item.id?.startsWith("lab_") && item.stage === "practice"
+    ? "упражнение по образцу" : stages[item.stage];
+  return [sources[item.source], language, route, stage, help,
+    item.from_blank && "из пустого файла", item.explained && "есть своё объяснение",
+    item.previous_version && "предыдущая версия задания",
+    item.changed && "работа изменена"].filter(Boolean).join(" · ");
+}
+
 export function renderProgress() {
   if (!state.progress) return;
   $("workspace-path").textContent = state.progress.workspace_path || "Путь к папке недоступен.";
-  const practiced = new Set(state.progress.practiced_skills || []);
-  const mastered = new Set(state.progress.mastered_skills || []);
+  const evidence = state.progress.evidence || [];
+  const history = $("learning-evidence");
+  if (history) {
+    history.replaceChildren();
+    if (!evidence.length) history.textContent = "Здесь появятся результаты проверок и самооценок.";
+    for (const entry of evidence) {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = entry.title;
+      item.append(title, document.createElement("br"), evidenceLabel(entry));
+      history.append(item);
+    }
+  }
   const skills = new Map();
   state.units.forEach((unit) => (unit.skills || []).forEach((skill) => skills.set(skill, true)));
   const skillList = $("skills");
@@ -53,12 +142,27 @@ export function renderProgress() {
   [...skills.keys()].forEach((skill) => {
     const row = document.createElement("div");
     row.className = "skill-item";
-    row.dataset.practiced = practiced.has(skill);
+    row.dataset.skillId = skill;
+    const result = skillStatus(skill, state.progress);
+    row.dataset.practiced = result.practiced;
     const label = document.createElement("strong");
     label.textContent = state.progress.skill_names[skill] || skill;
     const status = document.createElement("span");
-    status.textContent = mastered.has(skill) ? "Подтверждён" : practiced.has(skill) ? "В практике" : "Впереди";
+    status.textContent = result.status;
     row.append(label, status);
+    const { recent, applications } = result;
+    if (recent || applications.length || status.textContent === "Есть в истории") {
+      const note = document.createElement("small");
+      note.className = "skill-application";
+      if (recent) note.textContent = recent.title + " · " + evidenceLabel(recent);
+      else if (!applications.length) note.textContent = "Отметка сохранена из истории обучения.";
+      for (const application of applications) {
+        if (note.childNodes.length) note.append(document.createElement("br"));
+        note.append(application.text);
+      }
+      note.dataset.changed = applications.some(item => item.changed);
+      row.append(note);
+    }
     skillList.append(row);
   });
   const earned = new Set(state.progress.achievements || []);
@@ -98,7 +202,7 @@ export function renderHints() {
     item.className = "hint";
     const label = document.createElement("span");
     label.className = "hint-label";
-    label.textContent = `Подсказка ${index + 1}`;
+    label.textContent = ["С чего начать", "Часть решения", "Разбор"][index];
     const text = document.createElement("span");
     text.textContent = hint;
     item.append(label, text);

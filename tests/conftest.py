@@ -11,7 +11,16 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 os.environ["VCOMPUTER_WARN_SLOW"] = "0"
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+if os.environ.get("VCOMPUTER_TEST_INSTALLED") == "1":
+    # Приёмка wheel должна заметить отсутствующий ресурс и случайную
+    # подмену установленного пакета редактируемым из текущих исходников.
+    import vcomputer
+
+    installed = Path(vcomputer.__file__).resolve()
+    if installed.is_relative_to(ROOT / "src"):
+        raise pytest.UsageError(f"Вместо установленного wheel загружена рабочая копия {installed}")
+else:
+    sys.path.insert(0, str(ROOT / "src"))
 
 
 @pytest.fixture

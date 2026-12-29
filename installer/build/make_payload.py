@@ -62,8 +62,12 @@ def build_manifest(manifest, version, wheel_name, wheel_sha, full_sha=None):
 
 def add_tree(z, src, arc_prefix, suffixes):
     for p in sorted(src.rglob("*")):
-        if p.is_file() and p.suffix in suffixes and "__pycache__" not in p.parts:
-            z.write(p, f"{arc_prefix}/{p.relative_to(src).as_posix()}")
+        rel = p.relative_to(src).as_posix()
+        # Лицензии в wheel часто называются LICENSE или COPYING без расширения.
+        license_file = arc_prefix == "docs" and rel.startswith("notices/licenses/")
+        board_file = arc_prefix == "docs" and rel in {"board/button.py", "board/timer.py", "board/test_logic.py"}
+        if p.is_file() and (p.suffix in suffixes or license_file or board_file) and "__pycache__" not in p.parts:
+            z.write(p, f"{arc_prefix}/{rel}")
 
 
 def make_zip(path, man, wheel, docs_dir, heavy):
@@ -84,7 +88,7 @@ def make_zip(path, man, wheel, docs_dir, heavy):
             for w in man["wheels"]:
                 z.write(CACHE / w["file"], f"wheels/{w['file']}", compress_type=zipfile.ZIP_STORED)
             vc = man.get("vcredist")
-            if vc and (CACHE / vc["file"]).is_file():
+            if vc:
                 z.write(CACHE / vc["file"], f"vcredist/{vc['file']}", compress_type=zipfile.ZIP_STORED)
     say(f"  {path.name}: {path.stat().st_size / 1e6:.1f} МБ")
 
